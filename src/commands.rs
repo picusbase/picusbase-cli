@@ -817,6 +817,9 @@ pub enum DeployCommands {
         /// Deploy every entity and function, including those unchanged since the published version
         #[arg(long, default_value_t = false)]
         force: bool,
+        /// Allow dropping the column (and its data) of a field that doctype.yaml no longer lists
+        #[arg(long, default_value_t = false)]
+        confirm_drop_columns: bool,
     },
     /// Build a frontend app (picus.app.toml) and deploy it to its domain
     App {

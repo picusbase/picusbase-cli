@@ -24,6 +24,8 @@ pub struct SchemaDeployOptions {
     pub keep_going: bool,
     /// Entities and functions that match the published version are deployed too.
     pub force: bool,
+    /// Accept dropping the column of a field that doctype.yaml no longer lists.
+    pub confirm_drop_columns: bool,
 }
 
 /// Roles the platform provides in every project; a permission naming one without a `role.yaml` is normal.
@@ -288,7 +290,17 @@ pub fn run(
         }
         let mut invalid = Vec::new();
         for code in deploy_order(&doctypes).into_iter().filter(|code| !unchanged.contains(code)) {
-            api.post("/entities", &doctypes[&code], &format!("define entity '{code}'"))?;
+            let mut definition = doctypes[&code].clone();
+            if options.confirm_drop_columns {
+                definition["confirm_drop_columns"] = json!(true);
+            }
+            api.post("/entities", &definition, &format!("define entity '{code}'")).map_err(|error| {
+                if error.to_string().contains("dropped_columns") {
+                    error.context("this drops a field's column and its data: re-run with --confirm-drop-columns to accept")
+                } else {
+                    error
+                }
+            })?;
             let draft = api.post(
                 &format!("/builder/entity/{code}/versions"),
                 &json!({ "files": entities[&code] }),
@@ -394,6 +406,22 @@ fn dry_run(
         println!("\nEntities ({}): {} new, {} already in the project (each gets a new version)", doctypes.len(), new.len(), present.len());
         if !new.is_empty() {
             println!("  + {}", list_names(&new, 40));
+        }
+        // Read-only: compare the fields the project has with the ones doctype.yaml lists.
+        for code in &present {
+            let current = api.get(&format!("/entities/{code}"), &format!("read entity '{code}'"))?;
+            let wanted: HashSet<&str> = doctypes[code]["fields"].as_array().into_iter().flatten().filter_map(|f| f["field_code"].as_str()).collect();
+            let dropped: Vec<String> = current["fields"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|f| f["field_code"].as_str())
+                .filter(|name| !wanted.contains(name))
+                .map(str::to_string)
+                .collect();
+            if !dropped.is_empty() {
+                println!("  ! {code}: drops column(s) {} and their data; the real run needs --confirm-drop-columns", dropped.join(", "));
+            }
         }
     }
     println!("\nRoles: {role_files} role.yaml. Roles named in permissions.yaml are created or updated by the real run.");
