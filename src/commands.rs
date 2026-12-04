@@ -832,6 +832,9 @@ pub enum DeployCommands {
         /// Deploy the existing build output without running the build command
         #[arg(long, default_value_t = false)]
         skip_build: bool,
+        /// Deploy even when the build output is unchanged since the last deploy
+        #[arg(long, default_value_t = false)]
+        force: bool,
     },
 }
 
