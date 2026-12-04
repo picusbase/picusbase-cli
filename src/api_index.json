@@ -291,7 +291,7 @@
    "operationId": "update_project_role",
    "method": "PUT",
    "path": "/authz/projects/{ref}/roles/{role_id}",
-   "summary": "Sửa tên/mô tả vai trò",
+   "summary": "Sửa mô tả vai trò (tên không đổi được)",
    "description": "",
    "status": "implemented",
    "auth": "bearer-or-internal",
@@ -327,7 +327,8 @@
        "type": "object",
        "properties": {
         "name": {
-         "type": "string"
+         "type": "string",
+         "description": "Chỉ chấp nhận đúng tên hiện tại của vai trò."
         },
         "description": {
          "type": "string"
@@ -341,6 +342,7 @@
     "200": "Vai trò sau khi sửa.",
     "400": "`role_id` không phải UUID.",
     "403": "Vai trò hệ thống hoặc người gọi không phải owner/admin của project.",
+    "409": "`name` khác tên hiện tại của vai trò.",
     "500": "Lỗi máy chủ nội bộ."
    }
   },
@@ -2164,6 +2166,7 @@
     "200": "`null` khi xong.",
     "400": "`id` không phải UUID.",
     "403": "Không phải owner của tổ chức và không phải superuser.",
+    "409": "Tổ chức sở hữu System Auth Pool hoặc có project dùng pool đó.",
     "500": "Lỗi máy chủ nội bộ."
    }
   },
@@ -2531,12 +2534,14 @@
         },
         "placement": {
          "type": "object",
-         "description": "Di sản PgDog."
+         "deprecated": true,
+         "description": "Đã lỗi thời (di sản PgDog). Chỉ chấp nhận vắng hoặc `{mode: default}` không kèm `shard_id`; giá trị khác trả 400."
         },
         "shard_id": {
          "type": "integer",
          "format": "int32",
-         "description": "Di sản PgDog."
+         "deprecated": true,
+         "description": "Đã lỗi thời (di sản PgDog). Có giá trị thì trả 400."
         },
         "storage_mode": {
          "type": "string",
@@ -2568,7 +2573,7 @@
    },
    "responses": {
     "200": "Project vừa tạo, đang `PROVISIONING`.",
-    "400": "`organization_id`/`region_id` không phải UUID; `project_ref` quá dài/ký tự lạ; `shard_count` ngoài 1 đến 16.",
+    "400": "`organization_id`/`region_id` không phải UUID; `project_ref` quá dài/ký tự lạ; `shard_count` ngoài 1 đến 16; `placement.mode` khác `default` hoặc có `shard_id`.",
     "403": "Không phải thành viên tổ chức, hoặc không phải owner/admin.",
     "409": "`project_ref` đã được dùng.",
     "500": "Lỗi máy chủ nội bộ."
@@ -2600,6 +2605,7 @@
    "responses": {
     "200": "`null` khi thành công.",
     "403": "Người gọi không phải owner của tổ chức và không phải superuser (thân text `Unauthorized: Only owners can delete projects`).",
+    "409": "Pool của project là System Auth Pool.",
     "500": "Lỗi truy vấn hoặc hạ tầng (thân text là thông báo lỗi)."
    }
   },
@@ -3000,6 +3006,10 @@
         "bundle_checksum": {
          "type": "string",
          "description": "Checksum từ `upload_app_bundle`; mặc định bản mới nhất."
+        },
+        "source_checksum": {
+         "type": "string",
+         "description": "Dấu vân tay của kết quả build, 64 ký tự hex thường; máy chủ lưu nguyên văn, không tự tính."
         }
        },
        "required": [
@@ -3016,7 +3026,7 @@
     "200": "Đã triển khai.",
     "403": "Không phải superuser.",
     "404": "App chưa đăng ký.",
-    "422": "Domain sai, chưa có bundle hoặc `bundle_checksum` không phải bản mới nhất.",
+    "422": "Domain sai, chưa có bundle, `bundle_checksum` không phải bản mới nhất hoặc `source_checksum` không phải 64 ký tự hex thường.",
     "500": "Thiếu `APP_PUBLIC_CONSOLE_URL` hoặc lỗi DB.",
     "502": "Dịch vụ triển khai lỗi."
    }
@@ -3546,130 +3556,6 @@
     "404": "Không có function.",
     "422": "Giá trị ngoài khoảng.",
     "502": "Dịch vụ compute không phản hồi."
-   }
-  },
-  {
-   "operationId": "list_project_jobs",
-   "method": "GET",
-   "path": "/platform/projects/{ref}/compute/jobs",
-   "summary": "Liệt kê job (chưa hỗ trợ)",
-   "description": "",
-   "status": "stub",
-   "auth": "bearer-or-internal",
-   "permissions": [
-    "project-member"
-   ],
-   "parameters": [
-    {
-     "name": "ref",
-     "in": "path",
-     "required": true,
-     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "search",
-     "in": "query",
-     "required": false,
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "status",
-     "in": "query",
-     "required": false,
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "error_class",
-     "in": "query",
-     "required": false,
-     "schema": {
-      "type": "string"
-     }
-    }
-   ],
-   "requestBody": null,
-   "responses": {
-    "501": "Chưa hỗ trợ."
-   }
-  },
-  {
-   "operationId": "create_project_job",
-   "method": "POST",
-   "path": "/platform/projects/{ref}/compute/jobs",
-   "summary": "Tạo job (chưa hỗ trợ)",
-   "description": "",
-   "status": "stub",
-   "auth": "bearer-or-internal",
-   "permissions": [
-    "project-member"
-   ],
-   "parameters": [
-    {
-     "name": "ref",
-     "in": "path",
-     "required": true,
-     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
-     "schema": {
-      "type": "string"
-     }
-    }
-   ],
-   "requestBody": {
-    "required": true,
-    "content": {
-     "application/json": {
-      "schema": {
-       "type": "object",
-       "additionalProperties": true
-      }
-     }
-    }
-   },
-   "responses": {
-    "501": "Chưa hỗ trợ."
-   }
-  },
-  {
-   "operationId": "delete_project_job",
-   "method": "DELETE",
-   "path": "/platform/projects/{ref}/compute/jobs/{job_id}",
-   "summary": "Xoá job (chưa hỗ trợ)",
-   "description": "",
-   "status": "stub",
-   "auth": "bearer-or-internal",
-   "permissions": [
-    "project-member"
-   ],
-   "parameters": [
-    {
-     "name": "ref",
-     "in": "path",
-     "required": true,
-     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "job_id",
-     "in": "path",
-     "required": true,
-     "description": "Mã job.",
-     "schema": {
-      "type": "string"
-     }
-    }
-   ],
-   "requestBody": null,
-   "responses": {
-    "501": "Chưa hỗ trợ."
    }
   },
   {
@@ -5582,7 +5468,9 @@
    "responses": {
     "200": "Thống kê.",
     "401": "Thiếu hoặc sai thông tin xác thực.",
-    "403": "Không phải thành viên project (với project `system`: không phải superuser)."
+    "403": "Không phải thành viên project (với project `system`: không phải superuser).",
+    "500": "Lỗi truy vấn.",
+    "503": "Bảng `system_logs` chưa tồn tại (chưa có pipeline đổ log)."
    }
   },
   {

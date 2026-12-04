@@ -18,7 +18,7 @@ use commands::{
     ApiCommands, AppCommands, AppFunctionsCommands, BundleCommands, Cli,
     ClusterCommands, Commands, ConfigCommands, DataCommands, DeployCommands, DevCommands, DomainCommands, FunctionCommands,
     GenCommands,
-    InitCommands, JobCommands, PlatformCommands, RouteCommands, ScheduleCommands,
+    InitCommands, PlatformCommands, RouteCommands, ScheduleCommands,
 };
 use config::{CliDefaults, CliProfile, PicusConfig};
 use language::{adapter_for, detect_language, Language};
@@ -1795,31 +1795,6 @@ fn main() -> Result<()> {
                     anyhow::bail!("HTTP {status}: {text}");
                 }
             }
-            }
-            Ok(())
-        }
-        Commands::Job(args) => {
-            match args.command {
-                JobCommands::List => {
-                    let jobs = client.list_jobs()?;
-                    println!("{}", Table::new(jobs).to_string());
-                }
-                JobCommands::Create {
-                    function_id,
-                    params,
-                } => {
-                    let params_json: serde_json::Value = serde_json::from_str(&params)?;
-                    let job = client.create_job(function_id, params_json)?;
-                    println!("Job created successfully:");
-                    println!("{}", Table::new(vec![job]).to_string());
-                }
-                JobCommands::Delete { id } => {
-                    if client.delete_job(&id)? {
-                        println!("Job '{}' deleted successfully.", id);
-                    } else {
-                        println!("Failed to delete job '{}'.", id);
-                    }
-                }
             }
             Ok(())
         }

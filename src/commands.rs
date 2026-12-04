@@ -37,9 +37,6 @@ pub enum Commands {
     /// Manage Compute Functions
     #[command(alias = "functions")]
     Function(FunctionArgs),
-    /// Manage Background Jobs
-    #[command(alias = "jobs")]
-    Job(JobArgs),
 
     /// Discover and call the console-api operations documented in the API spec
     Api(ApiArgs),
@@ -940,33 +937,6 @@ pub enum ApiCommands {
         /// Send a request that is not GET (without this flag it is only printed)
         #[arg(long)]
         yes: bool,
-    },
-}
-
-#[derive(Parser)]
-pub struct JobArgs {
-    #[command(subcommand)]
-    pub command: JobCommands,
-}
-
-#[derive(Subcommand)]
-pub enum JobCommands {
-    /// List recent jobs
-    List,
-    /// Create a new background job
-    Create {
-        /// Function ID to execute
-        #[arg(long)]
-        function_id: String,
-        /// JSON parameters
-        #[arg(long, default_value = "{}")]
-        params: String,
-    },
-    /// Delete a job
-    Delete {
-        /// Job ID to delete
-        #[arg(long)]
-        id: String,
     },
 }
 

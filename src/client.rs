@@ -82,39 +82,6 @@ struct CreateRouteBindingRequest {
 }
 
 #[derive(Debug, Serialize, Deserialize, tabled::Tabled)]
-pub struct Job {
-    pub id: String,
-    pub status: String,
-    pub function_id: String,
-    #[serde(default)]
-    #[tabled(display_with = "display_option")]
-    pub runtime_class: Option<String>,
-    #[tabled(skip)]
-    pub params: serde_json::Value,
-    #[tabled(skip)]
-    pub result: Option<serde_json::Value>,
-    #[tabled(display_with = "display_option")]
-    pub error_message: Option<String>,
-    #[serde(default)]
-    #[tabled(display_with = "display_option")]
-    pub error_class: Option<String>,
-    #[tabled(display_with = "display_option")]
-    pub created_at: Option<String>,
-    #[tabled(display_with = "display_option")]
-    pub scheduled_at: Option<String>,
-    #[tabled(display_with = "display_option")]
-    pub started_at: Option<String>,
-    #[tabled(display_with = "display_option")]
-    pub completed_at: Option<String>,
-    #[serde(default)]
-    pub attempt_count: i32,
-    #[serde(default)]
-    pub max_retries: i32,
-    #[serde(default)]
-    pub retry_backoff_ms: i32,
-}
-
-#[derive(Debug, Serialize, Deserialize, tabled::Tabled)]
 pub struct JobSchedule {
     pub id: String,
     pub name: String,
@@ -139,13 +106,6 @@ fn display_list(items: &[String]) -> String {
     } else {
         items.join(", ")
     }
-}
-
-#[derive(Serialize)]
-struct CreateJobRequest {
-    function_id: String,
-    wasm_module: String,
-    params: serde_json::Value,
 }
 
 #[derive(Serialize)]
@@ -626,53 +586,6 @@ impl PicusClient {
         Ok(res.json()?)
     }
 
-    // Jobs
-    pub fn list_jobs(&self) -> Result<Vec<Job>> {
-        let url = self.url("/jobs", Some("/jobs"))?;
-        let res = self.request_builder(reqwest::Method::GET, &url)?.send()?;
-
-        if !res.status().is_success() {
-            let text = res.text()?;
-            anyhow::bail!("Failed to list jobs: {}", text);
-        }
-
-        Ok(res.json()?)
-    }
-
-    pub fn create_job(&self, function_id: String, params: serde_json::Value) -> Result<Job> {
-        let url = self.url("/jobs", Some("/jobs"))?;
-        let payload = CreateJobRequest {
-            function_id: function_id.clone(),
-            wasm_module: function_id,
-            params,
-        };
-
-        let res = self
-            .request_builder(reqwest::Method::POST, &url)?
-            .json(&payload)
-            .send()?;
-
-        if !res.status().is_success() {
-            let text = res.text()?;
-            anyhow::bail!("Failed to create job: {}", text);
-        }
-
-        Ok(res.json()?)
-    }
-
-    pub fn delete_job(&self, id: &str) -> Result<bool> {
-        let url = self.url(&format!("/jobs/{id}"), Some(&format!("/jobs/{id}")))?;
-        let res = self.request_builder(reqwest::Method::DELETE, &url)?.send()?;
-
-        if !res.status().is_success() {
-            let text = res.text()?;
-            anyhow::bail!("Failed to delete job: {}", text);
-        }
-
-        Ok(res.json()?)
-    }
-
-    // Schedules
     pub fn list_schedules(&self) -> Result<Vec<JobSchedule>> {
         let url = self.url("/schedules", None)?;
         let res = self.request_builder(reqwest::Method::GET, &url)?.send()?;
