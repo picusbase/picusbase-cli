@@ -1,5 +1,6 @@
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -142,6 +143,35 @@ fn run_shell(dir: &Path, command: &str) -> Result<()> {
     Ok(())
 }
 
+/// SHA-256 over the sorted relative paths and contents of the build output. Not over the tar, which carries mtimes.
+fn fingerprint_dir(dir: &Path) -> Result<String> {
+    fn walk(dir: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) -> Result<()> {
+        for entry in std::fs::read_dir(dir).with_context(|| format!("Failed to read {}", dir.display()))? {
+            let path = entry?.path();
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let relative = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
+            if path.is_dir() {
+                walk(&path, &relative, files)?;
+            } else {
+                files.push((relative, path));
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    walk(dir, "", &mut files)?;
+    files.sort();
+    let mut hash = Sha256::new();
+    for (relative, path) in &files {
+        let content = std::fs::read(path).with_context(|| format!("Failed to read {}", path.display()))?;
+        hash.update((relative.len() as u64).to_le_bytes());
+        hash.update(relative.as_bytes());
+        hash.update((content.len() as u64).to_le_bytes());
+        hash.update(&content);
+    }
+    Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 fn pack_dir(dir: &Path) -> Result<Vec<u8>> {
     let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     let mut archive = tar::Builder::new(encoder);
@@ -266,7 +296,7 @@ pub fn set_domain(client: &PicusClient, project_ref: Option<&str>, app_code: &st
         .with_context(|| format!("App '{app_code}' is not registered in {project_ref} (see `picusbase domain list`)"))?;
     let previous = app.get("domain").and_then(|v| v.as_str()).map(str::to_string);
     println!("🚀 {} '{app_code}' → {domain}...", if previous.is_some() { "Moving" } else { "Deploying" });
-    let result = client.deploy_app(project_ref, app_code, &domain, None)?;
+    let result = client.deploy_app(project_ref, app_code, &domain, None, None)?;
     let url = result.get("url").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| format!("http://{domain}/"));
     if wait_until_app_served(&url, app_code) {
         println!("✅ {url}");
@@ -293,6 +323,7 @@ pub fn deploy_app(
     path: &Path,
     domain_override: Option<String>,
     skip_build: bool,
+    force: bool,
 ) -> Result<()> {
     let manifest_path = path.join("picus.app.toml");
     let manifest: AppManifest = toml::from_str(
@@ -314,7 +345,7 @@ pub fn deploy_app(
         .map(str::to_string);
     // A domain set later (`picusbase domain set`, Console) wins over the one in picus.app.toml.
     let domain = domain_override
-        .or(live_domain)
+        .or(live_domain.clone())
         .or_else(|| non_empty(manifest.app.domain))
         .context("domain is required: set [app].domain in picus.app.toml or pass --domain")?;
 
@@ -329,6 +360,14 @@ pub fn deploy_app(
     let output = path.join(&manifest.build.output);
     let expected_index = std::fs::read_to_string(output.join("index.html"))
         .with_context(|| format!("{} not found — the build did not produce index.html", output.join("index.html").display()))?;
+
+    // A server without `source_checksum` returns none, so nothing is skipped there.
+    let fingerprint = fingerprint_dir(&output)?;
+    let deployed_fingerprint = existing.as_ref().and_then(|app| app.get("source_checksum")).and_then(|v| v.as_str());
+    if !force && deployed_fingerprint == Some(fingerprint.as_str()) && live_domain.as_deref() == Some(domain.as_str()) {
+        println!("'{code}' is up to date at http://{domain}/: the build output is unchanged since the last deploy (--force redeploys)");
+        return Ok(());
+    }
 
     let bundle = pack_dir(&output)?;
     if bundle.len() > MAX_BUNDLE_BYTES {
@@ -347,7 +386,7 @@ pub fn deploy_app(
     println!("📤 Uploading bundle ({} KB)...", bundle.len() / 1024);
     let checksum = client.upload_app_bundle(&project_ref, &code, bundle)?;
     println!("🚀 Deploying '{code}' to {domain} (project {project_ref})...");
-    let result = client.deploy_app(&project_ref, &code, &domain, Some(&checksum))?;
+    let result = client.deploy_app(&project_ref, &code, &domain, Some(&checksum), Some(&fingerprint))?;
     let url = result
         .get("url")
         .and_then(|v| v.as_str())

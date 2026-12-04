@@ -604,12 +604,20 @@ impl PicusClient {
     }
 
     /// `bundle_checksum: None` = server uses the app's latest bundle (react) or its pages (dioxus).
-    pub fn deploy_app(&self, project_ref: &str, app_code: &str, domain: &str, bundle_checksum: Option<&str>) -> Result<serde_json::Value> {
+    /// `source_checksum`: fingerprint of the build, kept by the server so a later deploy can tell it is unchanged.
+    pub fn deploy_app(
+        &self,
+        project_ref: &str,
+        app_code: &str,
+        domain: &str,
+        bundle_checksum: Option<&str>,
+        source_checksum: Option<&str>,
+    ) -> Result<serde_json::Value> {
         let res = self
             .client
             .post(format!("{}/platform/projects/{project_ref}/apps/{app_code}/deploy", self.base_url))
             .bearer_auth(self.bearer_token()?)
-            .json(&serde_json::json!({ "domain": domain, "bundle_checksum": bundle_checksum }))
+            .json(&serde_json::json!({ "domain": domain, "bundle_checksum": bundle_checksum, "source_checksum": source_checksum }))
             .send()?;
         if !res.status().is_success() {
             let status = res.status();

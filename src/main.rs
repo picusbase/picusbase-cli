@@ -1542,7 +1542,7 @@ fn main() -> Result<()> {
                     schema_deploy::SchemaDeployOptions { skip_functions, no_publish, bound_user_id, dry_run, keep_going, force, confirm_drop_columns },
                 )
             }
-            DeployCommands::App { path, domain, skip_build } => {
+            DeployCommands::App { path, domain, skip_build, force } => {
                 // Explicit --project-ref / PICUSBASE_PROJECT_REF beats picus.app.toml, which beats the profile.
                 let explicit_project_ref = normalize_optional_string(cli.project_ref.clone())
                     .or_else(|| normalize_optional_string(std::env::var("PICUSBASE_PROJECT_REF").ok()));
@@ -1553,6 +1553,7 @@ fn main() -> Result<()> {
                     &path,
                     domain,
                     skip_build,
+                    force,
                 )
             }
             DeployCommands::Functions {
