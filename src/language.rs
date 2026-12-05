@@ -192,6 +192,21 @@ const RUST_BUILD_ENV: [&str; 4] = [
     "ERP_SYSTEM_USER_ID",
 ];
 
+/// Prefix of the variables that each carry the internal service token of one label (for example
+/// `PICUSBASE_INTERNAL_TOKEN_AUTH_TENANT_PROVISIONER`), forwarded next to `RUST_BUILD_ENV`. A function embeds
+/// only the ones it reads with `option_env!`.
+const RUST_BUILD_TOKEN_PREFIX: &str = "PICUSBASE_INTERNAL_TOKEN_";
+
+/// The set variables that start with `RUST_BUILD_TOKEN_PREFIX`, trimmed and sorted by name; blank ones are left out.
+fn rust_build_tokens() -> Vec<(String, String)> {
+    let mut tokens: Vec<(String, String)> = std::env::vars()
+        .filter(|(name, value)| name.starts_with(RUST_BUILD_TOKEN_PREFIX) && !value.trim().is_empty())
+        .map(|(name, value)| (name, value.trim().to_string()))
+        .collect();
+    tokens.sort();
+    tokens
+}
+
 /// SHA-256 over what a Rust function's artifact is built from: the files Docker mounts (without
 /// `target/`, `node_modules/`, `dist/`, `.git/`), the forwarded build variables, the build platform
 /// and the CLI version (which pins the Rust image). `None` when these do not pin the build: no
@@ -215,6 +230,9 @@ pub fn rust_source_fingerprint(dir: &Path) -> Result<Option<String>> {
     hash.update(format!("picusbase-cli {}\0{platform}\0", env!("CARGO_PKG_VERSION")));
     for var in RUST_BUILD_ENV {
         hash.update(format!("{var}={}\0", std::env::var(var).unwrap_or_default().trim()));
+    }
+    for (var, value) in rust_build_tokens() {
+        hash.update(format!("{var}={value}\0"));
     }
     for rel in files {
         let bytes = std::fs::read(root.join(&rel))?;
@@ -403,6 +421,9 @@ impl LanguageAdapter for RustAdapter {
                     cmd.args(["-e", &format!("{var}={}", value.trim())]);
                 }
             }
+        }
+        for (var, value) in rust_build_tokens() {
+            cmd.args(["-e", &format!("{var}={value}")]);
         }
         // Belt-and-suspenders: the toolchain itself no longer needs network
         // (see above), but a function's own crates.io dependencies still do
