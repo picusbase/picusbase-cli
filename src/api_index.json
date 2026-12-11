@@ -7,7 +7,7 @@
    "method": "GET",
    "path": "/authz/projects/{ref}/permissions",
    "summary": "Danh mục khoá quyền",
-   "description": "",
+   "description": "Các khoá của `system_permission_catalog` thuộc project `ref`, tức khoá có dạng `<module>:<ref>:...` (khoá của project khác không được trả), sắp theo module và action. Bảng vẫn dùng chung về lưu trữ nhưng mỗi khoá thuộc đúng một project qua tiền tố này.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -36,7 +36,7 @@
    "method": "POST",
    "path": "/authz/projects/{ref}/permissions",
    "summary": "Thêm khoá quyền vào danh mục",
-   "description": "",
+   "description": "INSERT IGNORE vào `system_permission_catalog`. `permission_key` phải bắt đầu bằng `<module>:<ref>:` (cùng `module` trong thân và `ref` trong đường dẫn), nếu không trả 422: owner/admin của một project chỉ thêm được khoá của project mình.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -102,7 +102,7 @@
    "method": "GET",
    "path": "/authz/projects/{ref}/pool-users",
    "summary": "Liệt kê người dùng của pool của project",
-   "description": "",
+   "description": "Toàn bộ `{user_id, email}` của user pool gắn với project (mỗi tenant nhỏ nên tải một lần để lọc phía client).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -132,7 +132,7 @@
    "method": "GET",
    "path": "/authz/projects/{ref}/resolve-user",
    "summary": "Tìm id người dùng theo email trong pool của project",
-   "description": "",
+   "description": "Dùng `auth_pool_bindings` để tìm user pool của project, rồi tìm `email` (chuẩn hoá chữ thường, bỏ khoảng trắng) trong `auth_users`. Phục vụ màn hình gán vai trò.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -171,7 +171,7 @@
    "method": "GET",
    "path": "/authz/projects/{ref}/roles",
    "summary": "Liệt kê vai trò của project",
-   "description": "",
+   "description": "Vai trò trong `system_roles` của project kèm số quyền, vai trò hệ thống (`is_system`) trước. Người gọi phải là thành viên project (hoặc superuser với `system`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -201,7 +201,7 @@
    "method": "POST",
    "path": "/authz/projects/{ref}/roles",
    "summary": "Tạo vai trò",
-   "description": "",
+   "description": "Chèn `system_roles` với `is_system=false`. Tên không bị kiểm tra duy nhất ở tầng ứng dụng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -252,7 +252,7 @@
    "method": "DELETE",
    "path": "/authz/projects/{ref}/roles/{role_id}",
    "summary": "Xoá vai trò",
-   "description": "",
+   "description": "Từ chối vai trò hệ thống (403). Trả `true` nếu có hàng bị xoá. Không xoá các gán người dùng và quyền của vai trò (Cần xác minh khoá ngoại).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -292,7 +292,7 @@
    "method": "PUT",
    "path": "/authz/projects/{ref}/roles/{role_id}",
    "summary": "Sửa mô tả vai trò (tên không đổi được)",
-   "description": "",
+   "description": "Từ chối vai trò hệ thống (403). `description` vắng thì giữ nguyên.\n`name` là khoá mà `deploy schema` và `permissions.yaml` dùng để nhận ra vai trò, nên không đổi được: `name` khác tên hiện tại trả 409 và không có gì thay đổi; `name` trùng tên hiện tại được chấp nhận. Muốn đổi tên: tạo vai trò mới, chép quyền, gán lại người dùng, xoá vai trò cũ và sửa `roles/` của bundle.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -351,7 +351,7 @@
    "method": "GET",
    "path": "/authz/projects/{ref}/roles/{role_id}/permissions",
    "summary": "Liệt kê khoá quyền của vai trò",
-   "description": "",
+   "description": "Trả mảng `permission_key` sắp theo chữ cái. `role_id` phải thuộc `ref`, nếu không trả 404.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -392,7 +392,7 @@
    "method": "PUT",
    "path": "/authz/projects/{ref}/roles/{role_id}/permissions",
    "summary": "Đặt toàn bộ khoá quyền của vai trò",
-   "description": "",
+   "description": "Xoá hết quyền hiện có của vai trò rồi chèn danh sách mới trong một giao dịch. `role_id` phải thuộc `ref`, nếu không trả 404. Không kiểm tra khoá có trong catalog.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -454,7 +454,7 @@
    "method": "GET",
    "path": "/authz/projects/{ref}/user-roles",
    "summary": "Liệt kê gán vai trò cho người dùng",
-   "description": "",
+   "description": "Các hàng `system_user_role_assignments` của project kèm tên vai trò, mới nhất trước.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -483,7 +483,7 @@
    "method": "POST",
    "path": "/authz/projects/{ref}/user-roles",
    "summary": "Gán vai trò cho người dùng",
-   "description": "",
+   "description": "Chèn hàng gán. `role_id` phải thuộc `ref`, nếu không trả 404. Không kiểm tra `user_id` thuộc pool của project, cũng như gán trùng. Hiệu lực ngay ở `require_resource_access`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -537,7 +537,7 @@
    "method": "DELETE",
    "path": "/authz/projects/{ref}/user-roles/{assignment_id}",
    "summary": "Gỡ gán vai trò",
-   "description": "",
+   "description": "Xoá hàng gán thuộc project theo `assignment_id`. Trả `true` nếu có hàng bị xoá.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -577,7 +577,7 @@
    "method": "GET",
    "path": "/health",
    "summary": "Kiểm tra sống của console-api",
-   "description": "",
+   "description": "Trả chuỗi `OK` (text/plain). Chỉ truy cập được qua cổng nội bộ 3000, không có route Traefik.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -594,7 +594,7 @@
    "method": "GET",
    "path": "/meta/columns",
    "summary": "Liệt kê cột của một bảng",
-   "description": "",
+   "description": "Từ `information_schema.columns` của một bảng (`table` bắt buộc): `{id, table_id (luôn 0), schema, table, name, ordinal_position, default_value, is_nullable, data_type, format, is_identity, is_primary_key, comment}`; `data_type` và `format` đều là `column_type` của MySQL.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -642,7 +642,7 @@
    "method": "POST",
    "path": "/meta/columns/{schema}/{table}",
    "summary": "Thêm cột vào bảng",
-   "description": "",
+   "description": "`ALTER TABLE <table> ADD COLUMN <name> <kiểu>`. `data_type` kiểu PostgreSQL được ánh xạ: bigserial/serial (auto_increment nếu là khoá chính), bigint, integer, text, varchar (255), boolean, timestamp/timestamptz → DATETIME, date, uuid → CHAR(36),\njson/jsonb → JSON, numeric → DECIMAL(20,4), real → FLOAT, double precision → DOUBLE; kiểu khác chuyển nguyên văn. `default_value` được coi là giá trị literal: số, `true`/`false`, `null`, `CURRENT_TIMESTAMP` và `now()` (không phân biệt hoa thường) dùng nguyên dạng; chuỗi khác được thoát và đặt trong dấu nháy đơn như chuỗi ký tự. Không có cách nào truyền biểu thức SQL tuỳ ý. Sau thành công, cột giữ chỗ `_picus_scaffold` bị xoá (best-effort).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -733,7 +733,7 @@
    "method": "DELETE",
    "path": "/meta/columns/{schema}/{table}/{column}",
    "summary": "Xoá cột",
-   "description": "",
+   "description": "`ALTER TABLE <table> DROP COLUMN <column>`. `cascade` được chấp nhận nhưng bỏ qua. Xoá cột của bảng `entity_*` không cập nhật `app_entity_fields`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -799,7 +799,7 @@
    "method": "GET",
    "path": "/meta/config/version",
    "summary": "Phiên bản máy chủ cơ sở dữ liệu",
-   "description": "",
+   "description": "Chạy `SELECT version()` trên pool mặc định. Quyền: thành viên project theo `X-Project-Ref` (superuser với `system`), như các thao tác `/meta` khác.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -830,7 +830,7 @@
    "method": "POST",
    "path": "/meta/explain",
    "summary": "Xem kế hoạch thực thi (EXPLAIN FORMAT=JSON)",
-   "description": "",
+   "description": "Chạy `EXPLAIN FORMAT=JSON <sql>` trên database của project; với project `system`, `database` chọn database đích. Thành viên project.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -887,7 +887,7 @@
    "method": "GET",
    "path": "/meta/extensions",
    "summary": "Liệt kê extension (luôn rỗng)",
-   "description": "",
+   "description": "MySQL không có extension kiểu PostgreSQL; luôn trả `[]` sau khi xác thực.",
    "status": "stub",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -915,7 +915,7 @@
    "method": "POST",
    "path": "/meta/format",
    "summary": "Định dạng lại câu SQL",
-   "description": "",
+   "description": "Hàm thuần: trả `{sql}` đã được định dạng bằng `sqlformat`. Không truy cập DB. Cần đăng nhập (Bearer); thiếu hoặc sai thông tin xác thực trả 401.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -960,7 +960,7 @@
    "method": "GET",
    "path": "/meta/functions",
    "summary": "Liệt kê stored routine của database",
-   "description": "",
+   "description": "Từ `information_schema.routines` ghép `parameters`. Vitess không cho tạo routine nên thường rỗng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -999,7 +999,7 @@
    "method": "GET",
    "path": "/meta/generators/openapi",
    "summary": "Sinh OpenAPI từ schema (chưa triển khai)",
-   "description": "",
+   "description": "Luôn trả 501 `OpenAPI generation not yet implemented`, không xác thực (đã xác nhận).",
    "status": "stub",
    "auth": "none",
    "permissions": [
@@ -1016,7 +1016,7 @@
    "method": "GET",
    "path": "/meta/generators/swift",
    "summary": "Sinh mã Swift từ schema (chưa triển khai)",
-   "description": "",
+   "description": "Luôn trả 501, không xác thực.",
    "status": "stub",
    "auth": "none",
    "permissions": [
@@ -1033,7 +1033,7 @@
    "method": "GET",
    "path": "/meta/generators/typescript",
    "summary": "Sinh kiểu TypeScript từ schema",
-   "description": "",
+   "description": "Đọc `information_schema` của database của project rồi sinh `export interface <Bảng> { ... }` (kiểu `text/plain`), mỗi cột một dòng `<tên>: <kiểu>` (thêm `| null` khi cột cho phép NULL). Cột được ghép vào bảng theo cặp (schema, tên bảng). Kiểu: số nguyên, `DECIMAL`, `FLOAT`, `DOUBLE` là `number`; `tinyint(1)` là `boolean`; `json` là `Json`; còn lại (chữ, ngày giờ, UUID nhị phân) là `string`. Dùng `picusbase gen types` của CLI cho kiểu thực thể.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1072,7 +1072,7 @@
    "method": "GET",
    "path": "/meta/indexes",
    "summary": "Liệt kê chỉ mục",
-   "description": "",
+   "description": "Từ `information_schema.statistics`, gộp cột của chỉ mục tổ hợp: `{id, schema, table, name, definition}`. `schema` chỉ có tác dụng với project `system`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1111,7 +1111,7 @@
    "method": "POST",
    "path": "/meta/parse",
    "summary": "Phân tích câu SQL thành AST (phương ngữ MySQL)",
-   "description": "",
+   "description": "Hàm thuần: trả `{ast}` là chuỗi debug của AST do `sqlparser` (MySQL) sinh ra; lỗi cú pháp trả 400 với thông báo. Cần đăng nhập (Bearer); thiếu hoặc sai thông tin xác thực trả 401.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -1156,7 +1156,7 @@
    "method": "GET",
    "path": "/meta/publications",
    "summary": "Liệt kê publication (luôn rỗng)",
-   "description": "",
+   "description": "Không có publication logic kiểu PostgreSQL; luôn trả `[]` mà KHÔNG xác thực (đã xác nhận trên cụm local).",
    "status": "stub",
    "auth": "none",
    "permissions": [
@@ -1173,7 +1173,7 @@
    "method": "POST",
    "path": "/meta/query",
    "summary": "Chạy SQL và nhận kết quả dạng JSON",
-   "description": "",
+   "description": "Chạy câu SQL kèm tham số `?` trên database của project (`X-Project-Ref`, mặc định `tenant_001`). Luôn dùng `fetch_all`, nên câu lệnh ghi vẫn thực thi nhưng trả `[]`; muốn biết số dòng bị ảnh hưởng dùng `run_sql`.\nKiểu cột: số nguyên → number, `DECIMAL/FLOAT/DOUBLE` → number (mất độ chính xác), JSON → JSON, DATE/DATETIME → chuỗi, nhị phân → base64.\nQuyền: thành viên project (superuser với `system`). `database` trong thân bị bỏ qua ở endpoint này.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1233,7 +1233,7 @@
    "method": "GET",
    "path": "/meta/schemas",
    "summary": "Liệt kê \"schema\" (database) của project",
-   "description": "",
+   "description": "Project thường: một phần tử là tên database thật đang kết nối (`SELECT DATABASE()`). Project `system`: mọi database nền tảng (`system`, `auth` và database của từng project) với `id` đánh số tăng dần.\nKhái niệm schema kiểu PostgreSQL không còn; mỗi project có đúng một database.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1262,7 +1262,7 @@
    "method": "POST",
    "path": "/meta/schemas",
    "summary": "Tạo schema (không hỗ trợ)",
-   "description": "",
+   "description": "Sau khi xác thực luôn trả 400 `Creating additional schemas is not supported`.",
    "status": "stub",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1309,7 +1309,7 @@
    "method": "DELETE",
    "path": "/meta/schemas/{name}",
    "summary": "Xoá schema (không hỗ trợ)",
-   "description": "",
+   "description": "Sau khi xác thực luôn trả 400.",
    "status": "stub",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1345,7 +1345,7 @@
    "method": "PATCH",
    "path": "/meta/schemas/{name}",
    "summary": "Sửa schema (không hỗ trợ)",
-   "description": "",
+   "description": "Sau khi xác thực luôn trả 400.",
    "status": "stub",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1398,7 +1398,7 @@
    "method": "GET",
    "path": "/meta/system/database",
    "summary": "Kiểm tra kết nối cơ sở dữ liệu (không xác thực)",
-   "description": "",
+   "description": "Chạy `SELECT 1` trên pool mặc định. Thành công trả `{status:\"UP\"}`; lỗi trả 503 `{status:\"DOWN\"}`; thông báo lỗi của DB chỉ ghi vào nhật ký máy chủ, không trả cho người gọi.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -1416,7 +1416,7 @@
    "method": "GET",
    "path": "/meta/system/health",
    "summary": "Kiểm tra sống console-api (không xác thực)",
-   "description": "",
+   "description": "Luôn trả `{status:\"UP\"}`.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -1433,7 +1433,7 @@
    "method": "GET",
    "path": "/meta/tables",
    "summary": "Liệt kê bảng và view của database",
-   "description": "",
+   "description": "Từ `information_schema.tables`: `{id (đánh số), schema, name, kind (r = bảng, v = view), comment, rows_estimated, size_estimated}`. Với project `system`, `schema` chọn database cần duyệt; project thường bỏ qua `schema`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1472,7 +1472,7 @@
    "method": "POST",
    "path": "/meta/tables",
    "summary": "Tạo bảng trống (có cột giữ chỗ)",
-   "description": "",
+   "description": "Chạy `CREATE TABLE <name> (_picus_scaffold TINYINT DEFAULT NULL) [COMMENT=...]` vì MySQL yêu cầu ít nhất một cột. Cột giữ chỗ bị xoá khi `meta_add_column` thành công lần đầu. `schema` trong thân bị bỏ qua. Bảng này KHÔNG phải thực thể (xem `define_entity`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1528,7 +1528,7 @@
    "method": "DELETE",
    "path": "/meta/tables/{schema}/{table}",
    "summary": "Xoá bảng",
-   "description": "",
+   "description": "`DROP TABLE <table>`. Tham số `cascade` được chấp nhận nhưng bị bỏ qua (MySQL không có CASCADE). Có thể xoá cả bảng `entity_*` mà không cập nhật `app_entities`; dùng `define_entity` cho thực thể.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1585,7 +1585,7 @@
    "method": "PATCH",
    "path": "/meta/tables/{schema}/{table}",
    "summary": "Đổi tên hoặc chú thích bảng",
-   "description": "",
+   "description": "`name` mới thì `RENAME TABLE`; `comment` thì `ALTER TABLE ... COMMENT`. Không có thay đổi nào trả `{message: \"No changes\"}`. Các câu lệnh chạy trong một giao dịch (DDL của MySQL thực tế tự commit).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1656,7 +1656,7 @@
    "method": "GET",
    "path": "/meta/tables/{schema}/{table}/definition",
    "summary": "Lấy DDL của bảng",
-   "description": "",
+   "description": "Trả chuỗi `SHOW CREATE TABLE` (JSON string). Với `system`, `:schema` là database đích; project thường bỏ qua `:schema`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1705,7 +1705,7 @@
    "method": "GET",
    "path": "/meta/triggers",
    "summary": "Liệt kê trigger của database",
-   "description": "",
+   "description": "Từ `information_schema.triggers`. Vitess không cho tạo trigger nên thường rỗng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1744,7 +1744,7 @@
    "method": "GET",
    "path": "/meta/types",
    "summary": "Liệt kê kiểu người dùng định nghĩa (luôn rỗng)",
-   "description": "",
+   "description": "MySQL không có kiểu tự định nghĩa; luôn trả `[]` sau khi xác thực.",
    "status": "stub",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1781,7 +1781,7 @@
    "method": "GET",
    "path": "/platform/access-tokens",
    "summary": "Liệt kê token cá nhân (PAT) của người gọi",
-   "description": "",
+   "description": "Trả các PAT do chính người gọi tạo, mới nhất trước, kể cả đã thu hồi/hết hạn. Không bao giờ trả lại bí mật; chỉ có tiền tố 14 ký tự (`token_prefix`).\nNgười gọi được nhận diện bằng Bearer (hoặc, với dịch vụ nội bộ, cặp token nội bộ + `x-user-id`; xem behavior.md).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1798,7 +1798,7 @@
    "method": "POST",
    "path": "/platform/access-tokens",
    "summary": "Tạo token cá nhân (PAT) cho người gọi",
-   "description": "",
+   "description": "Sinh bí mật `pbpat_` + 64 ký tự hex, chỉ trả MỘT LẦN trong trường `secret`; DB lưu SHA-256 (base64url). `expires_in_days` mặc định 30 (1 đến MAX_EXPIRY_DAYS).\n`mcp_scope` giới hạn phạm vi công cụ MCP: `platform` | `org=<id>[,<id>]` | `project=<ref>[,<ref>]`. `mcp_access` là `read` | `project` | `admin`.\nChỉ tài khoản Console (người dùng thuộc System Auth Pool) hoặc superuser mới tạo được PAT cho chính mình; người dùng của pool khác nhận 403.\nPAT được đổi thành access token 15 phút qua `POST /auth/oauth/token` với `grant_type=personal_access_token` (xem `issue_token`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1854,7 +1854,7 @@
    "method": "DELETE",
    "path": "/platform/access-tokens/{id}",
    "summary": "Thu hồi một PAT của người gọi",
-   "description": "",
+   "description": "Đặt `revoked_at` cho token thuộc người gọi và chưa thu hồi. Token của người khác hoặc đã thu hồi cho 404.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -1884,7 +1884,7 @@
    "method": "GET",
    "path": "/platform/admin/accounts",
    "summary": "Liệt kê tài khoản nền tảng kèm tổ chức họ tham gia (superuser)",
-   "description": "",
+   "description": "Chỉ superuser. Trả người dùng của System Auth Pool (pool gắn với project `system_auth`), mới nhất trước, mỗi người kèm danh sách tổ chức họ là thành viên: `organizations: [{ id, display_name, role }]`. Một tài khoản có thể có nhiều tổ chức (mỗi tổ chức họ tạo bằng `create_organization` có họ làm `owner`).\nMỗi phần tử: `id`, `email`, `full_name` (từ `raw_user_meta_data`), `role`, `status` (`active`, `pending` khi chưa xác nhận email, `banned`), `email_confirmed_at`, `last_sign_in_at`, `banned_until`, `created_at`, `organizations`. Dùng cho trang quản lý; thao tác trên từng tài khoản (khoá, xác nhận email, đặt lại mật khẩu, xoá) dùng các thao tác `pool-admin` sẵn có với pool này. Hiện không phân trang: tối đa `limit` bản ghi.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -1915,7 +1915,7 @@
    "method": "GET",
    "path": "/platform/admin/registrations",
    "summary": "Liệt kê yêu cầu đăng ký (superuser)",
-   "description": "",
+   "description": "Chỉ superuser. Lọc theo `status` (`pending` mặc định, `pending_verification`, `approved`, `rejected`, hoặc `all`), mới nhất trước. Mỗi phần tử gồm `id`, `email`, `full_name`, `organization_name`, `status`, `created_at`, `reviewed_at`, `reviewed_by`, `rejection_reason`, `created_user_id`, `created_organization_id`. Không bao giờ trả `password_hash`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -1955,7 +1955,7 @@
    "method": "POST",
    "path": "/platform/admin/registrations/{id}/approve",
    "summary": "Duyệt yêu cầu đăng ký (superuser)",
-   "description": "",
+   "description": "Chỉ duyệt được yêu cầu đã qua xác thực email (`pending`); yêu cầu `pending_verification` trả **409** `EMAIL_NOT_VERIFIED`. Sau khi duyệt, gửi thư `registration_approved` tới người đăng ký (lỗi gửi thư chỉ ghi log, không làm hỏng việc duyệt).\nChỉ superuser. Với yêu cầu `pending`: (1) tạo người dùng trong System Auth Pool (pool gắn với project `system_auth`) bằng `POST /auth/internal/portal/complete` với băm bcrypt đã lưu, email đã xác nhận, `user_id` sinh trước và lưu vào `created_user_id`; (2) tạo tổ chức đầu tiên `organization_name` kèm user pool mặc định, người dùng đó là `owner`, lưu `created_organization_id` (chỉ là tổ chức khởi đầu: tài khoản có thể sở hữu nhiều tổ chức, tự tạo thêm bằng `create_organization`); (3) đặt `status = approved`, `reviewed_by`, `reviewed_at` và xoá `password_hash` khỏi bản ghi.\nIdempotent: gọi lại với yêu cầu đã `approved` trả `200` như lần đầu; nếu bị ngắt giữa chừng thì gọi lại dùng lại `created_user_id`/`created_organization_id` đã lưu thay vì tạo trùng. Nếu email đã có tài khoản không do yêu cầu này tạo thì trả `409 USER_EXISTS` và để yêu cầu ở `pending` (người duyệt nên từ chối).\nKhông tạo project; chủ tổ chức tự tạo project trong Console.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -1989,7 +1989,7 @@
    "method": "POST",
    "path": "/platform/admin/registrations/{id}/reject",
    "summary": "Từ chối yêu cầu đăng ký (superuser)",
-   "description": "",
+   "description": "Từ chối được cả yêu cầu `pending_verification`. Sau khi từ chối, gửi thư `registration_rejected` kèm lý do (nếu có) tới người đăng ký; lỗi gửi thư chỉ ghi log.\nChỉ superuser. Chuyển yêu cầu `pending` sang `rejected` với `reason` (tuỳ chọn, tối đa 500 ký tự) hiển thị ở `get_registration_status`. Xoá `password_hash` khỏi bản ghi. Gọi lại trên yêu cầu đã `rejected` trả `200`; yêu cầu đã `approved` trả `409`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2037,7 +2037,7 @@
    "method": "GET",
    "path": "/platform/app-bundles/{ref}/{code}/{checksum}",
    "summary": "Tải bundle theo checksum (không xác thực)",
-   "description": "",
+   "description": "Container `app-host` tải bundle lúc khởi động mà không có phiên người dùng. Không xác thực, nhưng địa chỉ hoá theo checksum nên chỉ bundle mà một lần deploy đã trỏ tới mới tải được (và nội dung vốn là frontend công khai).\nTruy cập qua cổng nội bộ `PICUSBASE_STATIC_BUNDLE_URL` (console-api nội bộ), vẫn có thể gọi qua Traefik vì tiền tố `/platform` được định tuyến.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -2084,7 +2084,7 @@
    "method": "GET",
    "path": "/platform/organizations",
    "summary": "Liệt kê tổ chức của người gọi",
-   "description": "",
+   "description": "Người thường thấy tổ chức họ là thành viên kèm `role`. Superuser thấy tất cả tổ chức (`role` null nếu không là thành viên).",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2102,7 +2102,7 @@
    "method": "POST",
    "path": "/platform/organizations",
    "summary": "Tạo tổ chức, người gọi thành owner",
-   "description": "",
+   "description": "Tạo `system_organizations`, thêm người gọi làm `owner`, tạo user pool mặc định `<display_name> Default Pool` ở keyspace `auth`. Pool mặc định không có người dùng gốc: người tạo là owner qua `system_organization_members`, người dùng của pool do owner/admin thêm.\n`slug` thiếu thì sinh từ `display_name` kèm 8 ký tự ngẫu nhiên.\nChỉ tài khoản Console (người dùng thuộc System Auth Pool) hoặc superuser; người dùng của pool khác, kể cả người dùng cuối của app tenant, nhận 403 và không có gì được tạo.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2143,7 +2143,7 @@
    "method": "DELETE",
    "path": "/platform/organizations/{id}",
    "summary": "Xoá tổ chức cùng mọi project",
-   "description": "",
+   "description": "Owner của tổ chức, hoặc superuser nền tảng (không cần là thành viên, dùng để dọn tổ chức mồ côi). Từ chối 409, không xoá gì, khi tổ chức sở hữu System Auth Pool (pool của client OAuth hệ thống, nơi có tài khoản nền tảng) hoặc có project dùng pool đó. Với từng project của tổ chức thực hiện đúng quy trình `delete_project` (xoá tài nguyên xác thực, snapshot dữ liệu của project, gỡ keyspace, drop database/user). Sau đó xoá các user pool cấp tổ chức còn lại (`auth_user_pools.organization_id` = tổ chức, gồm pool mặc định `<tên> Default Pool`): mọi hàng `auth_*` thuộc pool (ràng buộc, client OAuth, nhà cung cấp, nhóm và thành viên nhóm, trạng thái rủi ro đăng nhập, mọi người dùng của pool kể cả chưa xoá mềm cùng token, nhóm và danh tính liên kết của họ) và hàng pool. Trước giao dịch xoá các hàng `system_limits` phạm vi `org` của tổ chức (lỗi chỉ ghi cảnh báo). Cuối cùng xoá hàng `system_projects`, `system_organization_members` và `system_organizations` trong một giao dịch.\nKhông hoàn tác. Lỗi dọn tài nguyên hạ tầng chỉ ghi cảnh báo.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2175,7 +2175,7 @@
    "method": "PATCH",
    "path": "/platform/organizations/{id}",
    "summary": "Đổi tên hiển thị tổ chức",
-   "description": "",
+   "description": "Chỉ `display_name` được cập nhật. `slug` không đổi được: thân có `slug` khác giá trị hiện tại trả 422 text `slug không đổi được`. Cần owner/admin. Thiếu `display_name` trả lỗi text `No update fields provided`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2224,7 +2224,7 @@
    "method": "POST",
    "path": "/platform/organizations/{id}/invite",
    "summary": "Thêm người dùng sẵn có vào tổ chức với một vai trò",
-   "description": "",
+   "description": "Chỉ owner/admin. Tìm người dùng theo `email` trong các user pool của tổ chức; không có thì 404 (phải tạo người dùng ở pool trước).\nNếu người gọi là superuser nền tảng thì tìm thêm trong System Auth Pool, tức pool mà OAuth client hệ thống (`ca951fce-0229-4207-88e9-f5c5a32bf9e7`) trỏ tới; pool này thuộc tổ chức nền tảng nên điều kiện theo tổ chức đích không bao phủ nó. Owner/admin thường không tìm được trong pool này (404), để không dò được email hay thêm người của tổ chức khác vào tổ chức mình khi họ chưa đồng ý. Upsert vào `system_organization_members` (đã là thành viên thì đổi vai trò và quyền). Nếu người được mời đang là `owner` thì chỉ `owner` của tổ chức hoặc superuser nền tảng đổi được vai trò của họ (`admin` nhận 403, không đổi gì), và không được hạ `owner` cuối cùng xuống vai trò thấp hơn (409), giống `remove_org_member`.\n`project_ids` (UUID `system_projects.id`) ghi vào `permissions.allowed_projects`, dùng để giới hạn vai trò `developer` ở các thao tác có `organization_id`.\n`role` phải là `owner`, `admin` hoặc `developer`, giá trị khác trả 400. Chỉ `owner` của tổ chức hoặc superuser nền tảng được gán `owner` hoặc `admin`; `admin` chỉ được gán `developer` (403 nếu gán vai trò cao hơn, kể cả cho chính mình).",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2288,11 +2288,131 @@
    }
   },
   {
+   "operationId": "get_organization_limits",
+   "method": "GET",
+   "path": "/platform/organizations/{id}/limits",
+   "summary": "Hạn mức hiệu lực của tổ chức",
+   "description": "Hiện chỉ có `projects_per_org`: số project tối đa của tổ chức (tính mọi hàng `system_projects` của tổ chức, kể cả `FAILED`; superuser tạo project không bị tính vào hạn mức này). `used` là số project hiện có. Giá trị là của hàng riêng nếu có (`source: org`), không thì mặc định nền tảng (`source: default`).\n`mode` chỉ có khi người gọi là superuser. Người gọi phải là thành viên tổ chức (mọi vai trò) hoặc superuser.",
+   "status": "implemented",
+   "auth": "bearer",
+   "permissions": [
+    "org-member",
+    "superuser"
+   ],
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "description": "UUID tổ chức.",
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Hạn mức hiệu lực.",
+    "403": "Người gọi không thuộc tổ chức và không là superuser (thân text `Unauthorized`).",
+    "500": "Lỗi truy vấn."
+   }
+  },
+  {
+   "operationId": "set_organization_limits",
+   "method": "PUT",
+   "path": "/platform/organizations/{id}/limits",
+   "summary": "Đặt hoặc bỏ hạn mức riêng của tổ chức",
+   "description": "Chỉ superuser. Cùng khuôn dạng và quy tắc như `set_project_limits`, nhưng chỉ nhận `limit_key = projects_per_org` (khoá khác trả 400; hạn mức của project đặt ở project). `hard: null` xoá hàng riêng và tổ chức quay về mặc định nền tảng.\nHạn mức được kiểm ở `create_project` ngay khi có hiệu lực (không có bộ nhớ đệm). Đặt `hard` thấp hơn số project hiện có không xoá gì: chỉ chặn việc tạo thêm.",
+   "status": "implemented",
+   "auth": "bearer",
+   "permissions": [
+    "superuser"
+   ],
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "description": "UUID tổ chức.",
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "requestBody": {
+    "required": true,
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "limits": {
+         "type": "array",
+         "minItems": 1,
+         "items": {
+          "type": "object",
+          "properties": {
+           "limit_key": {
+            "type": "string"
+           },
+           "hard": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+           },
+           "soft": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+           },
+           "mode": {
+            "type": "string",
+            "enum": [
+             "off",
+             "log",
+             "enforce"
+            ]
+           }
+          },
+          "required": [
+           "limit_key",
+           "hard"
+          ]
+         }
+        }
+       },
+       "required": [
+        "limits"
+       ]
+      },
+      "example": {
+       "limits": [
+        {
+         "limit_key": "projects_per_org",
+         "hard": 2,
+         "mode": "enforce"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "responses": {
+    "200": "Hạn mức hiệu lực sau khi ghi (như `get_organization_limits`, có `mode`).",
+    "400": "Khoá khác `projects_per_org`, `hard` < 1, `soft` > `hard`, `mode` sai, hoặc `limits` rỗng.",
+    "403": "Người gọi không phải superuser (kể cả owner của tổ chức).",
+    "404": "Tổ chức không tồn tại.",
+    "500": "Lỗi ghi bảng."
+   }
+  },
+  {
    "operationId": "list_org_members",
    "method": "GET",
    "path": "/platform/organizations/{id}/members",
    "summary": "Liệt kê thành viên tổ chức kèm email",
-   "description": "",
+   "description": "Người gọi phải là thành viên của tổ chức (mọi vai trò) hoặc là superuser (không cần là thành viên, như `list_org_user_pools`). Email được ghép từ `auth_users` của các pool thuộc tổ chức, nên thành viên không nằm trong pool nào của tổ chức có `email: null`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2323,7 +2443,7 @@
    "method": "DELETE",
    "path": "/platform/organizations/{id}/members/{user_id}",
    "summary": "Gỡ thành viên khỏi tổ chức",
-   "description": "",
+   "description": "Chỉ owner/admin; admin không gỡ được owner; không gỡ owner cuối cùng (409). Xoá hàng `system_organization_members`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2353,12 +2473,12 @@
    ],
    "requestBody": null,
    "responses": {
-    "200": "Mục tiêu: `{status: success}`.",
+    "200": "`{status: success}`.",
     "400": "Yêu cầu không hợp lệ (thiếu hoặc sai tham số).",
     "403": "Không phải owner/admin; admin cố gỡ owner.",
     "404": "Không có thành viên đó.",
     "409": "Gỡ owner cuối cùng.",
-    "500": "Luôn xảy ra khi thực thi DELETE (SQL kiểu PostgreSQL)."
+    "500": "Lỗi cơ sở dữ liệu."
    }
   },
   {
@@ -2366,7 +2486,7 @@
    "method": "GET",
    "path": "/platform/organizations/{id}/user-pools",
    "summary": "Liệt kê user pool của tổ chức",
-   "description": "",
+   "description": "Owner/admin của tổ chức hoặc superuser (không cần là thành viên); developer và người ngoài bị từ chối 403. Đọc `auth_user_pools` theo `organization_id`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2397,7 +2517,7 @@
    "method": "POST",
    "path": "/platform/organizations/{id}/user-pools",
    "summary": "Tạo user pool mới cho tổ chức",
-   "description": "",
+   "description": "Chèn `auth_user_pools`. Chỉ owner/admin. Pool mới chưa có người dùng gốc (không gọi bootstrap).",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2449,7 +2569,7 @@
    "method": "GET",
    "path": "/platform/project-placement/options",
    "summary": "Tuỳ chọn vị trí đặt project (còn lại để tương thích)",
-   "description": "",
+   "description": "PgDog/shard placement đã bị gỡ; luôn trả `{modes: [\"default\"], default_shard_id: null, shards: []}`. Khi có `organization_id` thì yêu cầu người gọi là owner/admin của tổ chức (hoặc superuser).",
    "status": "deprecated",
    "auth": "bearer",
    "permissions": [
@@ -2478,7 +2598,7 @@
    "method": "GET",
    "path": "/platform/projects",
    "summary": "Liệt kê project người gọi truy cập được",
-   "description": "",
+   "description": "Có `organization_id`: superuser thấy tất cả project của tổ chức; thành viên khác phải thuộc tổ chức (nếu không 403); vai trò `developer` chỉ thấy project nằm trong `permissions.allowed_projects`.\nKhông có `organization_id`: superuser thấy mọi project; người khác thấy project của mọi tổ chức họ là thành viên, trong đó vai trò `developer` chỉ thấy project nằm trong `permissions.allowed_projects` của tổ chức đó (cùng quy tắc với nhánh có `organization_id`).",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2506,7 +2626,7 @@
    "method": "POST",
    "path": "/platform/projects",
    "summary": "Tạo project và khởi chạy provisioning nền",
-   "description": "",
+   "description": "Chèn hàng `system_projects` trạng thái `PROVISIONING` rồi chạy provisioning ở nền; trả ngay dự án với `status: PROVISIONING`. Sau khi xong, `status` thành `ACTIVE`, có `user_pool_id`; lỗi thì `FAILED` kèm `failure_reason` (giai đoạn đã lỗi, không có thông báo lỗi của hệ thống).\nProvisioning tạo database `p_<ref>` + user MySQL `u_<ref>` (shared), hoặc keyspace Vitess riêng (`dedicated`, `dedicated_sharded`), áp schema mẫu, tạo user pool, client OAuth và ràng buộc pool.\n`project_ref` tuỳ chọn: tối đa 20 ký tự, chỉ ASCII chữ/số/gạch dưới, duy nhất (trùng 409); thiếu thì sinh `p_<8 hex>`. `storage_mode` mặc định `shared`.\nChỉ owner/admin của tổ chức (hoặc superuser) tạo được. Hạn mức `projects_per_org` của tổ chức (xem `get_organization_limits`): ở `enforce`, khi số hàng `system_projects` của tổ chức đã bằng hoặc vượt `hard` thì trả 403 với thân JSON `{\"error\", \"code\": \"quota_exceeded\", \"limit\": \"projects_per_org\"}` (không `retry_after`), kèm `x-picus-limit`; superuser không bị kiểm. Ở `log` project vẫn được tạo và console-api ghi một dòng log `Limit would block` (`project_ref` là `system`, `resource_id` là UUID tổ chức). Client nên poll `get_project` cho đến khi `status` khác `PROVISIONING`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2574,7 +2694,7 @@
    "responses": {
     "200": "Project vừa tạo, đang `PROVISIONING`.",
     "400": "`organization_id`/`region_id` không phải UUID; `project_ref` quá dài/ký tự lạ; `shard_count` ngoài 1 đến 16; `placement.mode` khác `default` hoặc có `shard_id`.",
-    "403": "Không phải thành viên tổ chức, hoặc không phải owner/admin.",
+    "403": "Không phải thành viên tổ chức, hoặc không phải owner/admin (thân text); hoặc tổ chức đã đủ `projects_per_org` ở `enforce` (thân JSON `quota_exceeded`).",
     "409": "`project_ref` đã được dùng.",
     "500": "Lỗi máy chủ nội bộ."
    }
@@ -2584,7 +2704,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}",
    "summary": "Xoá project cùng toàn bộ dữ liệu",
-   "description": "",
+   "description": "Chỉ owner của tổ chức (hoặc superuser) được xoá. Từ chối 409, không xoá gì, khi pool của project là System Auth Pool (pool của client OAuth hệ thống, nơi có tài khoản nền tảng). Thực hiện tuần tự: xoá mọi bucket lưu trữ của project cùng đối tượng trong đó (bằng token `storage` đổi từ phiên của người gọi, nên làm trước khi gỡ pool); xoá mọi snapshot của project (đối tượng trong bucket snapshot rồi hàng `system_project_snapshots`, `system_project_snapshot_restores`, `system_project_snapshot_locks`, `system_project_snapshot_policy`; xem [Snapshot dữ liệu theo project](../../behavior.md#snapshot-dữ-liệu-theo-project)); xoá mọi route binding và function của project ở compute-control-plane (kéo theo phiên bản của function); xoá user pool của project cùng mọi hàng `auth_*` thuộc pool (ràng buộc, client OAuth, nhà cung cấp, nhóm và thành viên nhóm, trạng thái rủi ro đăng nhập, mọi người dùng của pool kể cả chưa xoá mềm cùng token, nhóm và danh tính liên kết của họ; keyspace `auth`); gỡ Ingress, Service và Deployment của mọi app của project (như `undeploy_app`); xoá các pod guest của compute của project (`guest-<ref>-*`, `_` thành `-`); gỡ keyspace Vitess (`<ref>`, `<ref>s` và `keyspace_name`),\nxoá user và database `p_<ref>`, xoá route schema, xoá các hàng của project ở `system_app_bundles`, `system_builder_resource_versions`, `system_workflow_schedules`, `system_user_role_assignments`, `system_role_permissions` của vai trò project, `system_roles`, `system_limits` (phạm vi `project`) và `system_project_usage_daily`, rồi xoá hàng `system_projects`. Bước dọn tài nguyên hạ tầng chỉ ghi cảnh báo nếu lỗi và không chặn. Không hoàn tác.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2614,7 +2734,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}",
    "summary": "Lấy thông tin một project",
-   "description": "",
+   "description": "Yêu cầu người gọi có quyền truy cập project (thành viên tổ chức sở hữu, hoặc superuser). Lỗi trả text với mã thật (403, 500).",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2643,7 +2763,7 @@
    "method": "PATCH",
    "path": "/platform/projects/{ref}",
    "summary": "Đổi tên project",
-   "description": "",
+   "description": "Chỉ `name` được cập nhật. Thiếu `name` trả lỗi text `No update fields provided`. Cần owner/admin của tổ chức hoặc superuser.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -2687,7 +2807,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/apps",
    "summary": "Liệt kê app của project",
-   "description": "",
+   "description": "Trả `[{app_code, app_name, domain, description, ui_framework, source_checksum}]`; `source_checksum` là dấu vân tay của lần `deploy_app` gần nhất (xem `deploy_app`), `null` khi chưa triển khai hoặc lần đó không gửi. Quyền: `project-user` (thành viên project, hoặc người có vai trò gán ở project); ẩn danh nhận 401. `ui_framework` thiếu thì hiện `dioxus` (di sản).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -2714,7 +2834,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/apps",
    "summary": "Đăng ký (upsert) một app",
-   "description": "",
+   "description": "Upsert vào `app_configs` theo `app_code`. `ui_framework` chỉ nhận `react`. Cần là thành viên project. Bước đầu của `picusbase deploy app`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -2780,7 +2900,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/apps/{code}",
    "summary": "Lấy cấu hình một app",
-   "description": "",
+   "description": "Như `list_apps` cho một `app_code`. Frontend dùng để tìm domain/ui_framework của app.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -2817,7 +2937,7 @@
    "method": "PUT",
    "path": "/platform/projects/{ref}/apps/{code}/bundle",
    "summary": "Tải lên bundle frontend (tar.gz)",
-   "description": "",
+   "description": "Chỉ superuser. Thân RAW là tệp gzip-tar của thư mục build (`dist/`), tối đa 15 MB, phải bắt đầu bằng magic `1f8b`. Lưu vào `system_app_bundles` (thay thế bản cũ: chỉ giữ bản mới nhất mỗi app) cùng checksum SHA-256.\nKhông kiểm tra project hay app có tồn tại. Trả checksum để truyền vào `deploy_app`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -2867,7 +2987,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/apps/{code}/bundle/copy",
    "summary": "Sao chép bundle mới nhất từ project khác",
-   "description": "",
+   "description": "Chỉ superuser. Cho project này một BẢN SAO bundle mới nhất mà `from_project` đã upload cho cùng `app_code` (dùng khi cấp tenant). Là bản sao, không phải tham chiếu, vì lần upload sau ở project nguồn sẽ thay hàng gốc và làm hỏng container đã ghim.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -2910,7 +3030,7 @@
        ]
       },
       "example": {
-       "from_project": "p_ab12cd34"
+       "from_project": "p_69c4092d"
       }
      }
     }
@@ -2927,7 +3047,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/apps/{code}/deploy",
    "summary": "Gỡ triển khai app",
-   "description": "",
+   "description": "Chỉ superuser. Xoá Ingress, Service, Deployment của app (thiếu thì bỏ qua), gỡ redirect URI OAuth của domain hiện tại, đặt `app_configs.domain`, `deployed_at` và `source_checksum` về NULL, ghi sự kiện kiểm toán.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -2958,7 +3078,7 @@
     "200": "Đã gỡ.",
     "403": "Không phải superuser.",
     "500": "Lỗi máy chủ nội bộ.",
-    "502": "Dịch vụ triển khai lỗi."
+    "502": "kube-manager lỗi."
    }
   },
   {
@@ -2966,7 +3086,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/apps/{code}/deploy",
    "summary": "Triển khai app lên domain (tạo Deployment/Service/Ingress)",
-   "description": "",
+   "description": "Chỉ superuser nền tảng. Bắt buộc app đã đăng ký (`define_app`) và đã có bundle (`upload_app_bundle`). `domain` là hostname đầy đủ (RFC 1123, chữ thường, không scheme). `bundle_checksum` tuỳ chọn: thiếu thì dùng bản upload mới nhất, có thì phải trùng bản mới nhất.\n`source_checksum` tuỳ chọn: dấu vân tay do người gọi tính từ kết quả build (SHA-256 viết thường, 64 ký tự hex), lưu cùng lần triển khai để lần sau biết có cần triển khai lại. Thiếu thì lưu NULL, không giữ giá trị cũ vì không còn khẳng định được bản đang chạy.\nThực hiện: đảm bảo client OAuth riêng của project (hoặc client hệ thống cho app nhân sự nội bộ) và đăng ký redirect URI `http://<domain>/callback` + `https://<domain>/callback`; chiếm lại domain từ Ingress cũ; áp dụng Deployment chạy `app-host`\n(env `PICUSBASE_STATIC_BUNDLE_URL`, `PICUSBASE_PINNED_PROJECT_REF`, `PICUSBASE_PINNED_APP_CODE`, `CONSOLE_API_URL`, `AUTH_API_URL`, `REALTIME_URL`, `FUNCTIONS_URL`...), Service và Ingress qua kube-manager; cập nhật `app_configs.domain`/`deployed_at`/`source_checksum`; gỡ redirect URI của domain cũ nếu đổi domain; ghi sự kiện kiểm toán.\n`APP_PUBLIC_CONSOLE_URL` phải được cấu hình trên console-api.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3028,7 +3148,7 @@
     "404": "App chưa đăng ký.",
     "422": "Domain sai, chưa có bundle, `bundle_checksum` không phải bản mới nhất hoặc `source_checksum` không phải 64 ký tự hex thường.",
     "500": "Thiếu `APP_PUBLIC_CONSOLE_URL` hoặc lỗi DB.",
-    "502": "Dịch vụ triển khai lỗi."
+    "502": "kube-manager lỗi."
    }
   },
   {
@@ -3036,7 +3156,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/auth-config",
    "summary": "Cấu hình OAuth của project (user pool, client)",
-   "description": "",
+   "description": "Trả `user_pool_id` và `client_id` của client OAuth cũ nhất thuộc user pool của project. Không trả `client_secret`: ứng dụng đăng nhập là client công khai. Chỉ owner/admin (hoặc superuser). Dùng để dựng màn hình đăng nhập của app.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -3066,7 +3186,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/builder/versions",
    "summary": "Tóm tắt phiên bản mới nhất và đang active của mọi tài nguyên",
-   "description": "",
+   "description": "Mỗi tài nguyên (hiện chỉ thực thể) có `latest_version_seq`, `latest_validation_status`, `active_version_seq` và `is_pending` (có bản mới hơn bản đang chạy).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3094,7 +3214,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/builder/{resource_type}/{code}/active",
    "summary": "Phiên bản đang active của một tài nguyên",
-   "description": "",
+   "description": "Trả tóm tắt, `compiled_ast` và `source_yaml` của bản `is_active`. 404 nếu chưa publish lần nào.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3143,7 +3263,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/builder/{resource_type}/{code}/versions",
    "summary": "Liệt kê mọi phiên bản của một tài nguyên",
-   "description": "",
+   "description": "`resource_type` hiện chỉ nhận `entity`. Mỗi phiên bản gồm `version_seq`, `validation_status` (`valid`|`invalid`), lỗi/cảnh báo, `is_active`, người và thời điểm publish. Không kèm nguồn YAML hay AST.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3192,7 +3312,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/builder/{resource_type}/{code}/versions",
    "summary": "Soạn phiên bản mới của tài nguyên (kiểm tra, chưa chạy)",
-   "description": "",
+   "description": "Thân `{files: {\"doctype.yaml\": \"...\", \"permissions.yaml\": \"...\", \"lifecycle.yaml\": \"...\", \"views.yaml\": \"...\"}}`. Server phân tích YAML, kiểm tra (schema, tham chiếu vai trò có trong `system_roles`, tham chiếu thực thể) và biên dịch AST.\nLuôn lưu một phiên bản MỚI với `version_seq` tăng dần, `is_active=false`; lỗi kiểm tra KHÔNG làm request thất bại: phiên bản được lưu với `validation_status: invalid` và `validation_errors`.\nPhải gọi `publish_resource_version` riêng mới có hiệu lực. Draft KHÔNG chạy DDL: bảng thật do `define_entity` tạo.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3266,7 +3386,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/builder/{resource_type}/{code}/versions/{version_id}/preview",
    "summary": "Xem nguồn YAML và AST đã biên dịch của một phiên bản",
-   "description": "",
+   "description": "Trả tóm tắt phiên bản cộng `compiled_ast` (null nếu invalid) và `source_yaml` (các tệp đã gửi).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3325,7 +3445,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/builder/{resource_type}/{code}/versions/{version_id}/publish",
    "summary": "Publish một phiên bản hợp lệ (đưa lên chạy)",
-   "description": "",
+   "description": "Chỉ nhận phiên bản `validation_status = valid` (khác thì 422). Trong một giao dịch: gỡ `is_active` của bản đang chạy, đặt bản này `is_active=true`, `published_at`, `published_by` (người gọi) và `supersedes_version_id`.\nĐồng bộ ma trận `permissions` của AST vào `system_permission_catalog` / `system_role_permissions` với khoá `builder:<ref>:<resource_type>:<code>:<action>`; vai trò không còn tồn tại thì 422 và rollback toàn bộ.\nViệc đồng bộ **thay thế**: trong cùng giao dịch, trước khi thêm khoá mới, xoá mọi hàng `system_role_permissions` có khoá bắt đầu bằng `builder:<ref>:<resource_type>:<code>:` (của mọi vai trò trong project, kể cả khoá được gán tay). Quyền bị gỡ khỏi ma trận nên bị thu hồi khi publish. Khoá của thực thể khác và khoá `entities:` không bị đụng. Hàng trong `system_permission_catalog` được giữ.\nSau publish, `require_resource_access` và hook `lifecycle.yaml` dùng AST của bản mới ngay.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3387,7 +3507,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/compute/functions",
    "summary": "Liệt kê function đã đăng ký của project",
-   "description": "",
+   "description": "Proxy sang `list_compute_functions` của compute-control-plane với header `x-project-ref`; phản hồi và mã lỗi của control plane được chuyển nguyên (`502` khi không gọi được control plane).\nQuyền: mọi thành viên project. Control plane không tự xác thực, nên console-api là rào chắn duy nhất.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3407,7 +3527,7 @@
    "requestBody": null,
    "responses": {
     "200": "Mảng function (xem `list_compute_functions`).",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3415,7 +3535,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/compute/functions",
    "summary": "Đăng một phiên bản function (multipart)",
-   "description": "",
+   "description": "Chuyển nguyên thân và `Content-Type` sang `publish_function_version` của compute-control-plane (multipart `function_key`, `version`, `language`, `runtime_class`, checksum, chữ ký, tệp artifact tar.gz). Giới hạn thân 50 MB.\nThiếu `Content-Type` trả 400. Đây là đường `picusbase deploy functions` dùng. Phiên bản mới CHƯA chạy cho đến khi gọi `activate_project_function_version`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3438,19 +3558,19 @@
      "multipart/form-data": {
       "schema": {
        "type": "object",
-       "description": "Xem `publish_function_version` (compute)."
+       "description": "Xem `publish_function_version` (compute-control-plane)."
       }
      }
     }
    },
    "responses": {
     "200": "Thành công.",
-    "201": "`{function, version}`.",
+    "201": "`{function, version}` do control plane trả.",
     "400": "Thiếu Content-Type hoặc multipart hỏng.",
     "403": "Người gọi không phải owner/admin của project.",
     "413": "Thân vượt 50 MB.",
     "422": "Bundle/chữ ký/manifest không hợp lệ.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3458,7 +3578,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/compute/functions/{function_id}",
    "summary": "Xoá function khỏi project",
-   "description": "",
+   "description": "Proxy sang `delete_compute_function` của compute-control-plane. Xoá function, các phiên bản và binding liên quan.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3490,7 +3610,7 @@
     "200": "Đã xoá.",
     "403": "Người gọi không phải owner/admin của project.",
     "404": "Không có function.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3498,7 +3618,7 @@
    "method": "PATCH",
    "path": "/platform/projects/{ref}/compute/functions/{function_id}/scaling",
    "summary": "Sửa chính sách warm pool của function",
-   "description": "",
+   "description": "Proxy sang `update_function_scaling` của compute-control-plane. Thân `{min_ready_instances (0-50), idle_timeout_secs (10-86400 hoặc null)}` được chuyển nguyên.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3555,7 +3675,7 @@
     "403": "Người gọi không phải owner/admin của project.",
     "404": "Không có function.",
     "422": "Giá trị ngoài khoảng.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3563,7 +3683,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/compute/openapi/fragments",
    "summary": "Tạo hoặc cập nhật mảnh OpenAPI của function",
-   "description": "",
+   "description": "Proxy sang `upsert_openapi_fragment` của compute-control-plane; thân JSON được chuyển nguyên. Mảnh này dùng để dựng OpenAPI công khai theo domain của project.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3586,7 +3706,7 @@
      "application/json": {
       "schema": {
        "type": "object",
-       "description": "Xem `upsert_openapi_fragment` (compute).",
+       "description": "Xem `upsert_openapi_fragment` (compute-control-plane).",
        "additionalProperties": true
       }
      }
@@ -3595,7 +3715,7 @@
    "responses": {
     "200": "Mảnh đã lưu.",
     "403": "Người gọi không phải owner/admin của project.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3603,7 +3723,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/compute/route-bindings",
    "summary": "Liệt kê route binding của project",
-   "description": "",
+   "description": "Proxy sang `list_compute_route_bindings`. Mỗi binding gồm `path_pattern`, `http_method`, `function_id`, `version_id`, `auth_mode`, `required_permissions`, `is_active`, `source`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3623,7 +3743,7 @@
    "requestBody": null,
    "responses": {
     "200": "Mảng binding.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3631,7 +3751,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/compute/route-bindings",
    "summary": "Tạo hoặc cập nhật route binding",
-   "description": "",
+   "description": "Proxy sang `create_compute_route_binding` (upsert theo `path_pattern` + `http_method`). `auth_mode` ∈ `none` | `internal` | `authenticated` | `authorized` | `user_or_internal`. `internal`: chỉ dịch vụ nội bộ gọi được (header `X-Picus-Internal-Service-Token`, dùng cho hook vòng đời và node workflow do console-api gọi); token của người dùng không thay được và token không được chuyển xuống function.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3701,7 +3821,7 @@
     "201": "Binding đã tạo/cập nhật.",
     "400": "`auth_mode` hoặc UUID không hợp lệ; phiên bản chưa kích hoạt.",
     "403": "Người gọi không phải owner/admin của project.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3709,7 +3829,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/compute/route-bindings/{binding_id}",
    "summary": "Xoá route binding",
-   "description": "",
+   "description": "Proxy sang `delete_compute_route_binding`; function không còn gọi được qua đường dẫn đó.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3740,7 +3860,7 @@
    "responses": {
     "200": "Đã xoá.",
     "403": "Người gọi không phải owner/admin của project.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3748,7 +3868,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/compute/versions/{version_id}/activate",
    "summary": "Kích hoạt một phiên bản function",
-   "description": "",
+   "description": "Proxy sang `activate_function_version` của compute-control-plane. Đồng bộ route binding và tăng revision snapshot để dispatcher nhận bản mới (warm pod cũ có thể giữ bản cũ đến khi bị thu hồi).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3780,7 +3900,7 @@
     "200": "Phiên bản đã kích hoạt.",
     "403": "Người gọi không phải owner/admin của project.",
     "404": "Không có phiên bản.",
-    "502": "Dịch vụ compute không phản hồi."
+    "502": "Không gọi được compute-control-plane."
    }
   },
   {
@@ -3788,7 +3908,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/dashboard",
    "summary": "Tổng quan function của project",
-   "description": "",
+   "description": "Trả số function và danh sách `{id, function_key, name}` từ `system_compute_functions`, kèm số liệu 24 giờ gần nhất đọc từ `system_logs` (các dòng `Function executed successfully` và `Function execution failed` do compute-dispatcher ghi sau mỗi lần chạy function).\n- Mức project: `invocations_24h` và `errors_24h` là tổng của mọi function có log trong 24 giờ, kể cả function đã bị xoá.\n- Từng function: `invocations_24h`, `errors_24h`, `avg_latency_ms` (`null` khi không có lần chạy nào), `last_invoked_at`. Một lần chạy là lỗi khi dispatcher trả HTTP 5xx cho người gọi; function trả 4xx vẫn tính là chạy thành công.\n- `recent_errors`: tối đa 10 dòng `level = ERROR` mới nhất của project trong 24 giờ, `message` cắt ở 300 ký tự, `source_function_id` là khoá function (`resource_id` của log).\nSố liệu chỉ có khi dispatcher của môi trường bật ghi nhận lần chạy (biến `PICUSBASE_RUNLOG_URL`); khi tắt, mọi số là 0 và `recent_errors` rỗng. Lỗi đọc log trả 0/rỗng thay vì làm hỏng trang. Quyền: thành viên project (superuser với `system`).\nCó ở `staging` từ 2026-12-10 và ở `main` (prod) từ 2026-12-11. Đã đọc lại số liệu thật qua API trên staging (spec e2e `flows-observability`: 7 lượt, 2 lỗi) và trên prod (một lượt, `invocations_24h` 1). Các ví dụ và kịch bản dưới đây suy ra từ mã và từ phép thử SQL trên MySQL 8.4.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3818,7 +3938,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/data/restore",
    "summary": "Khôi phục dữ liệu thực thể từ các tệp SQL",
-   "description": "",
+   "description": "Thân `{files: {\"data/<entity>.sql\": \"<nội dung>\"}}`. Mỗi câu lệnh (kết thúc bằng một dòng chỉ chứa `;`, bỏ dòng chú thích `--`) chỉ được là `DELETE FROM \\`entity_*\\`` hoặc `INSERT INTO \\`entity_*\\`` (khác thì 422).\n`tenant_id = @picus_tenant` được thay bằng literal của project đích; `SET @picus_tenant` trong tệp bị bỏ qua, nên bản dump của tenant này nạp được vào tenant khác. Mỗi câu autocommit, dừng ở lỗi đầu tiên, KHÔNG rollback;\n`DELETE ... LIMIT 50000` lặp đến khi hết; INSERT dạng `ON DUPLICATE KEY UPDATE` nên chạy lại an toàn. Các bảng thực thể phải có sẵn (đã `deploy schema`). Giới hạn thân 512 MB.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3875,7 +3995,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities",
    "summary": "Liệt kê thực thể của project",
-   "description": "",
+   "description": "Trả `[{entity_code, entity_name}]` sắp theo tên. Tạo bảng metadata `app_entities`/`app_entity_fields` nếu chưa có. Cần là thành viên project.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3904,7 +4024,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/entities",
    "summary": "Tạo hoặc cập nhật định nghĩa thực thể (DDL)",
-   "description": "",
+   "description": "Upsert theo `entity_code`. Thực thể mới: `CREATE TABLE entity_<code>` (`id BINARY(16)`, `tenant_id`, một cột cho mỗi field, `created_at`, `updated_at`). Thực thể đã có: so sánh field theo `field_code`\nvà chạy `ADD COLUMN` / `MODIFY COLUMN` (khi đổi `data_type`) / `DROP COLUMN` (field bị bỏ: MẤT DỮ LIỆU của cột đó), tất cả trong một giao dịch; ghi lại `app_entity_fields`.\nNếu thay đổi sẽ xoá cột, yêu cầu phải có `confirm_drop_columns: true`; thiếu thì trả 409 kèm `dropped_columns` và KHÔNG đổi gì. `dry_run: true` chỉ tính phần chênh lệch: trả 200 `{dry_run:true, dropped_columns:[...]}` và không ghi gì.\nCột: `number` → DOUBLE, `boolean` → BOOLEAN, `date` → DATE, `multi_select` và `json` → JSON, còn lại TEXT. `data_type` hợp lệ: text, number, boolean, date, color, image, select, multi_select, relation, json.\nField `relation` bắt buộc `validation_rules.target_entity_code`; thực thể đích chưa có chỉ cảnh báo (tham chiếu tiến). `field_code` không được là `id`, `created_at`, `updated_at`.\nSau commit: đồng bộ VSchema nếu project sharded, rồi (best-effort, lỗi không rollback) đảm bảo function `entities-data`, quyền và route binding cho thực thể. `picusbase deploy schema` gọi thao tác này cho từng thực thể (cờ `--confirm-drop-columns` chuyển thành `confirm_drop_columns`), rồi `draft_resource_version` + `publish_resource_version`.\nLỗi cơ sở dữ liệu không trả nguyên văn: người gọi nhận thông báo chung `Lỗi cơ sở dữ liệu`, chi tiết chỉ nằm trong nhật ký máy chủ.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4000,7 +4120,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}",
    "summary": "Lấy định nghĩa thực thể",
-   "description": "",
+   "description": "Trả `{entity_code, entity_name, description, fields[]}` với field sắp theo `display_order`. Quyền: action `read` của thực thể theo ma trận (cùng quy tắc với `list_records`, xem conventions mục \"Ma trận quyền thực thể\"): metadata công khai chỉ khi ma trận có vai trò công khai chứa `read`; ngược lại cần đăng nhập và đủ quyền.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4039,7 +4159,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/aggregate",
    "summary": "Tổng hợp (SUM/COUNT) bản ghi theo nhóm",
-   "description": "",
+   "description": "Quyền `read`. `group_by` là danh sách `field_code` phân tách bằng dấu phẩy (bắt buộc), `metric_field` là field cần tổng hợp, `metric` là `sum` (mặc định) hoặc `count`. Hỗ trợ `filters`/`filter_match` như `list_records`\nvà khoảng ngày `date_field` + `from` + `to` (so sánh `>=`/`<=`). Trả mảng đối tượng `{<group_by...>, metric_value}`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4151,7 +4271,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records",
    "summary": "Liệt kê bản ghi của thực thể (phân trang, lọc, sắp xếp)",
-   "description": "",
+   "description": "Quyền: ma trận `permissions` của thực thể ở phiên bản đang active (xem conventions mục \"Ma trận quyền thực thể\"): action `read`. Trả mảng `EntityRecord` (không có tổng số; trang cuối khi số dòng < `limit`).\n`page` từ 1, `limit` mặc định 20, kẹp trong 1 đến 1000. Tìm kiếm `q` khớp `LIKE %q%` trên MỌI field kiểu `text`, và khi có `q` thì kết quả được xếp hạng độ khớp trước `order_by`\n(3 = có field bằng đúng, 2 = có field bắt đầu bằng, 1 = chỉ chứa). `filter_field` + `filter_value` là lọc bằng đơn giản. `filters` là chuỗi JSON `[[field, op, value], ...]`, `op` ∈ eq, ne, gt, gte, lt, lte, contains, starts_with, ends_with, empty, not_empty;\nkết hợp AND (`filter_match=all`, mặc định) hoặc OR (`any`); field lạ hoặc `op` lạ bị bỏ qua im lặng. `where` là biểu thức rút gọn:\n`or_expr := and_expr (OR and_expr)*`, `and_expr := unary (AND unary)*`, `unary := NOT unary | ( or_expr ) | IDENT (=|!=|<>|>|>=|<|<=) operand | IDENT [NOT] LIKE str | IDENT IS [NOT] NULL`,\n`operand := 'chuỗi' | số | TRUE | FALSE | NULL | $id | $q`; IDENT phải là `field_code` thật; giá trị luôn được bind tham số; `$id` lấy từ tham số `id`, `$q` lấy từ `q`; lỗi cú pháp trả 400.\nSắp xếp `order_by` (field thật) với `order_dir=desc|asc`; `order_natural=true` sắp theo số ở cuối chuỗi. Mặc định `created_at DESC`.\nThực thể chưa định nghĩa (không có field) trả `[]`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4301,7 +4421,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/entities/{code}/records",
    "summary": "Tạo bản ghi",
-   "description": "",
+   "description": "Quyền: action `write` theo ma trận. Thân `{data: {field_code: giá trị}}`. Kiểm tra: field bắt buộc không rỗng; `text`/`color` là chuỗi (tối đa `validation_rules.maxLength`); `number` là số (trong `min`..`max`);\n`boolean` đúng true/false; `date` dạng `YYYY-MM-DD`; `select` thuộc `predefined_values`; `multi_select` là mảng thuộc `predefined_values`; `json` là đối tượng/mảng hoặc chuỗi JSON; `relation` là UUID trỏ tới bản ghi thật trong `validation_rules.target_entity_code`.\nKhoá lạ trong `data` bị bỏ im lặng; field vắng mặt được ghi NULL (không dùng giá trị mặc định). Sau khi ghi: ghi `record_activity` (created), gọi hook `lifecycle.yaml` `after_create` (đồng bộ, lỗi không ảnh hưởng kết quả)\nrồi chạy workflow nghe `after_create` (nền). Trả bản ghi vừa tạo.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4362,7 +4482,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}",
    "summary": "Xoá bản ghi",
-   "description": "",
+   "description": "Quyền `write`. Xoá cứng theo `:id`. Trả `{deleted:true,id}` khi xoá được một dòng; khi `:id` không tồn tại trả 404 và không ghi `record_activity`, không gọi hook hay workflow. Khi xoá được: ghi `record_activity` (deleted) và kích hoạt hook/workflow `after_delete` với `data` null.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4411,7 +4531,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}",
    "summary": "Lấy một bản ghi",
-   "description": "",
+   "description": "Quyền `read`. `lookup_field` cho phép so khớp `:id` với một field thật thay vì khoá chính (nếu `:id` đúng dạng UUID thì khớp cả id lẫn field); dùng cho trang chi tiết mở theo giá trị field.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4469,7 +4589,7 @@
    "method": "PATCH",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}",
    "summary": "Cập nhật từng phần bản ghi",
-   "description": "",
+   "description": "Quyền `write`. Chỉ các field có mặt trong `data` được ghi; field vắng mặt giữ nguyên. Muốn xoá giá trị, gửi `null` tường minh. Khoá lạ trong `data` bị bỏ im lặng. `data` rỗng là hợp lệ và không đổi gì (vẫn trả bản ghi hiện tại, không ghi `record_activity`, không gọi hook).\nKiểm tra kiểu như `create_record` nhưng chỉ cho field được gửi; field bắt buộc chỉ bị từ chối khi được gửi với giá trị rỗng hoặc `null`.\n`:id` không tồn tại: trả 404 trước khi ghi bất cứ thứ gì (không ghi `record_activity`, không gọi hook hay workflow).\n`record_activity` (updated) liệt kê các field được gửi.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4538,7 +4658,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/activity",
    "summary": "Lịch sử thay đổi của bản ghi",
-   "description": "",
+   "description": "Quyền `read`. Tối đa 200 dòng mới → cũ `[{actor_label, action, summary, created_at}]`; `action` ∈ created, updated, deleted; `summary` với `updated` là danh sách khoá đã gửi.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4586,7 +4706,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/assignees",
    "summary": "Liệt kê người phụ trách của bản ghi",
-   "description": "",
+   "description": "Quyền `read`. Trả `[{id, label, mine}]` theo thời điểm gán.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4633,7 +4753,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/assignees",
    "summary": "Giao bản ghi cho một người dùng",
-   "description": "",
+   "description": "INSERT IGNORE theo (entity, record, assignee). Không kiểm tra `assignee_id` thuộc project; nhãn lấy theo email người dùng. Quyền `write` của thực thể.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4700,7 +4820,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/assignees/{assignee_id}",
    "summary": "Bỏ người phụ trách khỏi bản ghi",
-   "description": "",
+   "description": "Xoá hàng gán. Trả `{deleted:true}` kể cả khi không có. Quyền `write` của thực thể.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4759,7 +4879,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/attachments",
    "summary": "Liệt kê tệp đính kèm của bản ghi",
-   "description": "",
+   "description": "Quyền `read`. Trả `[{id, filename, content_type, is_image, size_bytes}]`, mới nhất trước. Nội dung nằm ở bucket `attachments` của storage-service.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4806,7 +4926,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/attachments",
    "summary": "Tải lên tệp đính kèm cho bản ghi",
-   "description": "",
+   "description": "Quyền `write`. Thân RAW (không multipart) tối đa 25 MB (giới hạn tầng HTTP 30 MB) kèm header `X-Filename`; `Content-Type` của yêu cầu thành MIME của tệp. console-api đổi Bearer của người gọi lấy token `storage` (việc đổi thành công cũng\nchứng minh người gọi thuộc project), tạo bucket `attachments` riêng tư nếu chưa có (`public: false`), rồi upload tới `<entity>/<record>/<id>_<tên>`. Cần Bearer thật: chế độ `x-user-id` không tải lên được.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -4876,7 +4996,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/attachments/{att_id}",
    "summary": "Xoá tệp đính kèm",
-   "description": "",
+   "description": "Xoá hàng `record_attachments` rồi xoá đối tượng trong storage (best-effort). Quyền `write` của thực thể.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -4935,7 +5055,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/attachments/{att_id}/download",
    "summary": "Tải nội dung tệp đính kèm",
-   "description": "",
+   "description": "Cần Bearer (header `Authorization`) hoặc `?token=` (để dùng trong `<img src>`/`<a download>`), và quyền `read` của thực thể (cùng kiểm tra với `list_record_attachments`; khi dùng `?token=` thì token đó cũng là danh tính để kiểm quyền). Sau đó đổi token sang audience `storage` cho project rồi stream tệp với `Cache-Control: private, max-age=300`.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -5004,7 +5124,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/comments",
    "summary": "Liệt kê bình luận của bản ghi",
-   "description": "",
+   "description": "Quyền `read` theo ma trận. Trả `[{id, author_label, body, created_at, mine}]` cũ → mới; `mine` đúng khi bình luận của người gọi.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5052,7 +5172,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/comments",
    "summary": "Thêm bình luận vào bản ghi",
-   "description": "",
+   "description": "Quyền `read` của thực thể. Nội dung 1 đến 5000 ký tự. Nhãn tác giả lấy từ email người dùng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5121,7 +5241,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/comments/{comment_id}",
    "summary": "Xoá bình luận",
-   "description": "",
+   "description": "Tác giả xoá bình luận của chính mình; superuser xoá được mọi bình luận. Bình luận phải thuộc đúng `:code` và `:id` trong đường dẫn, nếu không trả 404. Không phải tác giả (và không phải superuser) trả 403.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5181,7 +5301,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/tags",
    "summary": "Liệt kê thẻ của bản ghi",
-   "description": "",
+   "description": "Quyền `read`. Trả mảng chuỗi theo thứ tự chữ cái.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5228,7 +5348,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/tags",
    "summary": "Gắn thẻ vào bản ghi",
-   "description": "",
+   "description": "Chuẩn hoá thẻ (gộp khoảng trắng, cắt còn 64 ký tự); trùng thì bỏ qua (INSERT IGNORE). Quyền `write` của thực thể.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5296,7 +5416,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/entities/{code}/records/{id}/tags/{tag}",
    "summary": "Gỡ thẻ khỏi bản ghi",
-   "description": "",
+   "description": "Xoá thẻ (đã chuẩn hoá). Trả `{deleted:true}` kể cả khi thẻ không có. Quyền `write` của thực thể.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5353,7 +5473,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/entities/{code}/tags",
    "summary": "Liệt kê mọi thẻ đang dùng của thực thể",
-   "description": "",
+   "description": "Quyền `read`. Tối đa 500 thẻ khác nhau, dùng để gợi ý tự hoàn thành.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5391,7 +5511,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/functions/{function_id}/charts",
    "summary": "Biểu đồ chạy function theo thời gian",
-   "description": "",
+   "description": "Nhóm theo khoảng thời gian (`range` ∈ 1h, 6h, 12h, 24h, 7d, 30d; mặc định 24h): số lần chạy, thời lượng trung bình, số lỗi. Cùng nguồn, cùng phạm vi project và cùng quyền với `get_function_stats`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5438,7 +5558,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/functions/{function_id}/stats",
    "summary": "Thống kê chạy function (từ log)",
-   "description": "",
+   "description": "Đếm lần chạy, thời lượng trung bình, số lỗi và lần chạy cuối của function theo `resource_id` trong `system_logs` (chỉ các dòng 'Function executed successfully' / 'Function execution failed').\nChỉ tính log của project `ref` (lọc cả `project_ref` và `resource_id`). Quyền: thành viên project (superuser với `system`).\nLỗi truy vấn trả 500, không trả số 0. Bảng `system_logs` chưa tồn tại trả 503 `{\"error\": \"...\"}`: không có dữ liệu để đếm, khác với 200 cùng số 0 nghĩa là function chưa chạy lần nào trong log. Ở `main` bảng chỉ được tạo khi lô log đầu tiên tới; ở `staging` (từ 2026-12-10) console-api tạo bảng lúc khởi động, nên 503 chỉ còn khi bảng bị xoá hoặc việc tạo bảng lúc khởi động lỗi.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5470,7 +5590,125 @@
     "401": "Thiếu hoặc sai thông tin xác thực.",
     "403": "Không phải thành viên project (với project `system`: không phải superuser).",
     "500": "Lỗi truy vấn.",
-    "503": "Bảng `system_logs` chưa tồn tại (chưa có pipeline đổ log)."
+    "503": "Bảng `system_logs` chưa tồn tại (bị xoá, hoặc môi trường chưa nhận lô log nào và console-api chưa tạo bảng)."
+   }
+  },
+  {
+   "operationId": "get_project_limits",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/limits",
+   "summary": "Hạn mức hiệu lực của project",
+   "description": "Trả đủ ba khoá của project (`function_rps`, `function_concurrency`, `db_connections`): giá trị của hàng riêng trong `system_limits` nếu có (`source: project`), không thì mặc định nền tảng (`source: default`, từ `PICUSBASE_LIMIT_DEFAULTS`). Ý nghĩa từng khoá và chế độ: [Hạn mức và mức dùng](../../behavior.md#hạn-mức-và-mức-dùng).\n`mode` (`off`, `log`, `enforce`) chỉ có khi người gọi là superuser: chủ project không thấy chế độ nên không biết hạn mức đang chặn hay chỉ ghi. Chủ project không tự đặt được hạn mức (`set_project_limits` chỉ superuser).\nMức đang dùng nằm ở `get_project_usage`.",
+   "status": "implemented",
+   "auth": "bearer",
+   "permissions": [
+    "project-member"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Hạn mức hiệu lực.",
+    "403": "Người gọi không thuộc project (thân text `Unauthorized`), hoặc project không tồn tại.",
+    "500": "Lỗi truy vấn. Bảng `system_limits` chưa tồn tại không phải lỗi: trả các mặc định."
+   }
+  },
+  {
+   "operationId": "set_project_limits",
+   "method": "PUT",
+   "path": "/platform/projects/{ref}/limits",
+   "summary": "Đặt hoặc bỏ hạn mức riêng của project",
+   "description": "Chỉ superuser. Mỗi phần tử của `limits` ghi (upsert) một hàng `system_limits` của project; `hard: null` xoá hàng đó và project quay về mặc định nền tảng. Các khoá khác của project không đổi. Trả hạn mức hiệu lực như `get_project_limits` (có `mode`).\nKiểm tra: `limit_key` thuộc `function_rps`, `function_concurrency`, `db_connections` (`projects_per_org` là của tổ chức; khoá lạ trả 400); `hard` nguyên ≥ 1; `soft` nếu có phải ≤ `hard`; `mode` thuộc `off`, `log`, `enforce`. Thiếu `mode` thì giữ chế độ của hàng hiện có, hoặc chế độ mặc định nền tảng (`PICUSBASE_LIMITS_DEFAULT_MODE`, mặc định `log`) khi tạo hàng mới. Một phần tử sai thì không ghi phần tử nào.\nHiệu lực: dispatcher đọc lại trong tối đa 10 giây (snapshot), console-api và mediator trong tối đa 30 giây. Với project `shared`, đổi `db_connections` ở chế độ `enforce` còn chạy `ALTER USER ... WITH MAX_USER_CONNECTIONS` ngay (xem behavior.md); ở `log` hoặc `off` giới hạn của user DB được bỏ (0).\nĐưa một hạn mức về `off` (hoặc đặt `PICUSBASE_LIMITS_ENFORCE=0` ở dịch vụ) là cách lui bước; không cần triển khai lại.",
+   "status": "implemented",
+   "auth": "bearer",
+   "permissions": [
+    "superuser"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project; project `system` không đặt được hạn mức (400).",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": {
+    "required": true,
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "limits": {
+         "type": "array",
+         "minItems": 1,
+         "items": {
+          "type": "object",
+          "properties": {
+           "limit_key": {
+            "type": "string"
+           },
+           "hard": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "`null` xoá hàng riêng."
+           },
+           "soft": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+           },
+           "mode": {
+            "type": "string",
+            "enum": [
+             "off",
+             "log",
+             "enforce"
+            ]
+           }
+          },
+          "required": [
+           "limit_key",
+           "hard"
+          ]
+         }
+        }
+       },
+       "required": [
+        "limits"
+       ]
+      },
+      "example": {
+       "limits": [
+        {
+         "limit_key": "function_rps",
+         "hard": 5,
+         "mode": "enforce"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "responses": {
+    "200": "Hạn mức hiệu lực sau khi ghi.",
+    "400": "Khoá lạ, `hard` < 1, `soft` > `hard`, `mode` sai, `limits` rỗng, hoặc project `system`.",
+    "403": "Người gọi không phải superuser (kể cả owner của project).",
+    "404": "Project không tồn tại.",
+    "500": "Lỗi ghi bảng hoặc `ALTER USER`."
    }
   },
   {
@@ -5478,7 +5716,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/logs",
    "summary": "Truy vấn log của project",
-   "description": "",
+   "description": "Đọc `system_logs` của project (do compute-dispatcher ghi sau mỗi lần function chạy khi đặt `PICUSBASE_RUNLOG_URL`, và do Vector đổ vào nơi Vector chạy) với lọc theo `resource_id`, `function_id` (UUID được đổi sang khoá function), `service_id`, `level`, `search`, `source` (`http` | `job`), `error_class`, `attempt_count`; phân trang `limit`/`offset`; `order`.\nQuyền: thành viên project (superuser với `system`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5600,7 +5838,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/logs/services",
    "summary": "Liệt kê các `service_id` có log",
-   "description": "",
+   "description": "Danh sách `service_id` khác nhau trong log của project, để dựng bộ lọc. Lỗi DB trả mảng rỗng. Quyền: thành viên project (superuser với `system`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5630,8 +5868,8 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/mail-settings",
    "summary": "Xoá cấu hình gửi thư của project",
-   "description": "",
-   "status": "planned",
+   "description": "Kiểm người gọi là `project-manager` của project, rồi chuyển sang `delete_project_mail_settings` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá và không đọc mật khẩu SMTP. Phản hồi và lỗi như `delete_project_mail_settings`; mã trạng thái của auth-service được trả lại nguyên.",
+   "status": "implemented",
    "auth": "bearer",
    "permissions": [
     "project-manager"
@@ -5660,8 +5898,8 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/mail-settings",
    "summary": "Đọc cấu hình gửi thư của project",
-   "description": "",
-   "status": "planned",
+   "description": "Kiểm người gọi là `project-manager` của project, rồi chuyển sang `get_project_mail_settings` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá và không đọc mật khẩu SMTP. Phản hồi và lỗi như `get_project_mail_settings`; mã trạng thái của auth-service được trả lại nguyên.",
+   "status": "implemented",
    "auth": "bearer",
    "permissions": [
     "project-manager"
@@ -5689,8 +5927,8 @@
    "method": "PUT",
    "path": "/platform/projects/{ref}/mail-settings",
    "summary": "Lưu cấu hình gửi thư của project",
-   "description": "",
-   "status": "planned",
+   "description": "Kiểm người gọi là `project-manager` của project, rồi chuyển sang `set_project_mail_settings` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá và không đọc mật khẩu SMTP. Thân chuyển nguyên. Phản hồi và lỗi như `set_project_mail_settings`; mã trạng thái của auth-service được trả lại nguyên.",
+   "status": "implemented",
    "auth": "bearer",
    "permissions": [
     "project-manager"
@@ -5719,8 +5957,8 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/mail-settings/test",
    "summary": "Gửi thư thử bằng cấu hình của project",
-   "description": "",
-   "status": "planned",
+   "description": "Kiểm người gọi là `project-manager` của project, rồi chuyển sang `send_project_test_mail` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá và không đọc mật khẩu SMTP. Thân chuyển nguyên. Phản hồi và lỗi như `send_project_test_mail`; mã trạng thái của auth-service được trả lại nguyên.",
+   "status": "implemented",
    "auth": "bearer",
    "permissions": [
     "project-manager"
@@ -5751,8 +5989,8 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/mail-templates",
    "summary": "Liệt kê mẫu thư của project",
-   "description": "",
-   "status": "planned",
+   "description": "Kiểm người gọi là `project-manager` của project, rồi chuyển sang `list_project_mail_templates` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá và không đọc mật khẩu SMTP. Phản hồi và lỗi như `list_project_mail_templates`; mã trạng thái của auth-service được trả lại nguyên.",
+   "status": "implemented",
    "auth": "bearer",
    "permissions": [
     "project-manager"
@@ -5780,8 +6018,8 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/mail-templates/{code}",
    "summary": "Xoá một mẫu thư của project",
-   "description": "",
-   "status": "planned",
+   "description": "Kiểm người gọi là `project-manager` của project, rồi chuyển sang `delete_project_mail_template` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá và không đọc mật khẩu SMTP. Phản hồi và lỗi như `delete_project_mail_template`; mã trạng thái của auth-service được trả lại nguyên.",
+   "status": "implemented",
    "auth": "bearer",
    "permissions": [
     "project-manager"
@@ -5819,8 +6057,8 @@
    "method": "PUT",
    "path": "/platform/projects/{ref}/mail-templates/{code}",
    "summary": "Lưu một mẫu thư của project",
-   "description": "",
-   "status": "planned",
+   "description": "Kiểm người gọi là `project-manager` của project, rồi chuyển sang `set_project_mail_template` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá và không đọc mật khẩu SMTP. Thân chuyển nguyên. Phản hồi và lỗi như `set_project_mail_template`; mã trạng thái của auth-service được trả lại nguyên.\nMàn hình Console: mục **Email** của project, gồm cấu hình SMTP (mật khẩu chỉ nhập, không hiện lại), nút gửi thử và danh sách mẫu thư.",
+   "status": "implemented",
    "auth": "bearer",
    "permissions": [
     "project-manager"
@@ -5858,7 +6096,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/members",
    "summary": "Liệt kê thành viên project (để chọn người phụ trách)",
-   "description": "",
+   "description": "Hợp của người dùng có vai trò gán trong project (`system_user_role_assignments`) và thành viên organization sở hữu project, mỗi người kèm nhãn hiển thị (email). Người gọi phải là `project-user`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5888,7 +6126,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/my-roles",
    "summary": "Vai trò của người gọi ở project",
-   "description": "",
+   "description": "Trả `{roles, superuser, authenticated}`. Không xác thực được: `{roles: [], superuser: false, authenticated: false}` (200, không phải 401). Đã xác thực: `roles` luôn có `authenticated` cộng tên các vai trò được gán ở project (`system_user_role_assignments`).\nChỉ phục vụ UX (ẩn/hiện nút); quyền thật vẫn do `require_resource_access` chặn ở từng thao tác.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -5915,7 +6153,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/provision",
    "summary": "Chạy lại provisioning của project",
-   "description": "",
+   "description": "Gọi `provision_project` với tuỳ chọn mặc định (storage_mode `shared`) cho project đã có. Project đang `dedicated`/`dedicated_sharded` bị từ chối với 409 (chạy lại sẽ đặt `keyspace_name = NULL` và làm lệch định tuyến dữ liệu); chỉ project `shared` chạy lại được. Chỉ superuser nền tảng. Thiếu hoặc sai thông tin xác thực trả 401, không phải superuser trả 403; lỗi provisioning trả JSON `{error}` với 500.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5946,7 +6184,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/realtime/topic-access",
    "summary": "Người gọi có được nhận thay đổi của một bảng qua realtime không",
-   "description": "",
+   "description": "Realtime-service gọi thao tác này (với `X-Picus-Internal-Service-Token` và `x-user-id` của người đang nối socket) khi người đó `join` một chủ đề CDC của project dedicated, và kiểm lại định kỳ để rút quyền. Cùng quyết định với `list_records`/`get_record`:\n- Bảng `entity_<mã>` của một thực thể: cần action `read` của thực thể theo ma trận `permissions` ở phiên bản active (ma trận rỗng thì chỉ thành viên project).\n- Bảng khác (không phải bảng thực thể: `app_configs`, `background_jobs`...): chỉ `project-manager`.\nTrả 200 khi được phép; 401/403 khi không. Thiếu hoặc sai `table` chỉ trả 400 cho `project-manager`; người khác bị từ chối 403 trước. Cũng gọi được bằng Bearer của chính người dùng (tra cứu quyền của mình).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -5986,7 +6224,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/schema/roles",
    "summary": "Gộp vai trò vào ma trận quyền (bước đầu của `deploy schema`)",
-   "description": "",
+   "description": "Nhận toàn bộ tệp YAML của các thực thể (`entities[code][\"doctype.yaml\"|\"permissions.yaml\"|...]`) và vai trò (`roles[code]` là nội dung `role.yaml`). Server phân giải `modules:` của doctype với `modules` + `actions` của từng vai trò\nthành `permissions.yaml` cho mỗi thực thể, tạo/cập nhật vai trò trong `system_roles` (`created` | `updated` | `exists` | `system`), và tạo thêm vai trò chỉ xuất hiện trong `permissions.yaml` (kèm cảnh báo).\nTrả `generated_permissions` (nội dung `permissions.yaml` đã gộp) để CLI ghi ngược xuống đĩa trước khi draft/publish từng thực thể. Module của vai trò không thực thể nào khai báo thì 422.\nGiới hạn thân 32 MB. Chạy lại an toàn.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6054,11 +6292,433 @@
    }
   },
   {
+   "operationId": "get_project_snapshot_policy",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/snapshot-policy",
+   "summary": "Xem chính sách snapshot theo lịch của project",
+   "description": "Chính sách snapshot hằng ngày của project. Chưa đặt thì trả mặc định `{enabled: false, hour_utc: 18, keep: 7}` (`last_run_at`, `updated_by`, `updated_at` là null). Chỉ owner/admin của project.",
+   "status": "planned",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project.",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Chính sách hiệu lực.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của project.",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền)."
+   }
+  },
+  {
+   "operationId": "set_project_snapshot_policy",
+   "method": "PUT",
+   "path": "/platform/projects/{ref}/snapshot-policy",
+   "summary": "Đặt chính sách snapshot theo lịch của project",
+   "description": "Bật hoặc tắt snapshot hằng ngày (`kind=scheduled`), giờ UTC chạy và số bản giữ. Chỉ owner/admin của project. Kiểm tra: `hour_utc` nguyên 0 đến 23, `keep` nguyên 1 đến 14, `enabled` boolean; sai thì 400 `invalid_request`, không ghi gì.\nVòng lịch của console-api (kiểm mỗi 60 giây, trễ 120 giây sau khởi động) chạy một snapshot cho project khi `enabled`, đã qua `hour_utc` trong ngày và hôm nay chưa có bản `scheduled` (chạy bù trong ngày nếu lỡ giờ; mỗi project mỗi ngày một bản, ngay cả khi có hai replica). Bản `scheduled` không chịu `PICUSBASE_SNAPSHOT_MAX_PER_PROJECT` (`snapshot_limit`); nếu tổng `bytes` đã chạm `PICUSBASE_SNAPSHOT_MAX_TOTAL_BYTES` thì nó `failed` với `error_code = storage_full` ở hàng, không tự dọn trước và không thử lại trong ngày (mỗi project mỗi ngày UTC tối đa một lần thử). Ngay sau mỗi bản `scheduled` thành công, giữ `keep` bản `manual` và `scheduled` thành công mới nhất (không đếm `pre-restore`), xoá đối tượng rồi hàng của các bản cũ hơn; bản đang `queued` hoặc `running` hay đang được khôi phục tham chiếu không bị xoá.",
+   "status": "planned",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project.",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": {
+    "required": true,
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "enabled": {
+         "type": "boolean"
+        },
+        "hour_utc": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 23
+        },
+        "keep": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 14
+        }
+       },
+       "required": [
+        "enabled",
+        "hour_utc",
+        "keep"
+       ]
+      },
+      "example": {
+       "enabled": true,
+       "hour_utc": 18,
+       "keep": 7
+      }
+     }
+    }
+   },
+   "responses": {
+    "200": "Chính sách sau khi ghi.",
+    "400": "`invalid_request`: thân sai, `hour_utc` ngoài 0 đến 23, hoặc `keep` ngoài 1 đến 14.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của project.",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền)."
+   }
+  },
+  {
+   "operationId": "get_project_snapshot_restore",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/snapshot-restores/{restore_id}",
+   "summary": "Xem tiến độ một lần khôi phục",
+   "description": "Trạng thái, pha (`verifying`, `preflight`, `pre-restore`, `applying`), tiến độ, `pre_snapshot_id`, lỗi của một lần khôi phục. `{ref}` là project **đích** của lần khôi phục (người gọi cần quyền quản lý ở đích); khôi phục không thuộc `{ref}` trả 404 `snapshot_not_found`, sau khi kiểm quyền.",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project đích của lần khôi phục.",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "restore_id",
+     "in": "path",
+     "required": true,
+     "description": "Id lần khôi phục (UUID), lấy từ phản hồi của `restore_project_snapshot`.",
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Lần khôi phục.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của project đích.",
+    "404": "`snapshot_not_found`: không có lần khôi phục đó với đích `{ref}`.",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền)."
+   }
+  },
+  {
+   "operationId": "list_project_snapshots",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/snapshots",
+   "summary": "Liệt kê snapshot của project",
+   "description": "Snapshot của project, mới nhất trước, mọi trạng thái (kể cả `failed`). Chỉ owner/admin của project: snapshot là bản sao dữ liệu thô nên liệt kê cũng cần quyền quản lý. Mỗi phần tử là `Snapshot` không có `entities` và `active_restore_id` (xem `get_project_snapshot`). Chỉ trả snapshot đúng `project_ref` và `project_id` của project (một ref được dùng lại sau khi xoá không thấy snapshot cũ).",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project.",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "kind",
+     "in": "query",
+     "required": false,
+     "description": "Lọc theo loại.",
+     "schema": {
+      "type": "string",
+      "enum": [
+       "manual",
+       "scheduled",
+       "pre-restore"
+      ]
+     }
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "description": "Số phần tử tối đa, mặc định 50, tối đa 200.",
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Danh sách snapshot.",
+    "400": "`invalid_request`: `kind` hoặc `limit` sai.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của project.",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền)."
+   }
+  },
+  {
+   "operationId": "create_project_snapshot",
+   "method": "POST",
+   "path": "/platform/projects/{ref}/snapshots",
+   "summary": "Tạo snapshot dữ liệu entity của project",
+   "description": "Chép dữ liệu `entity_*` của project (chỉ các dòng `tenant_id = {ref}`) ra bucket snapshot, chạy nền; trả ngay 202 với snapshot ở trạng thái `queued`. Theo dõi bằng `get_project_snapshot` tới khi `succeeded` hoặc `failed`. Định dạng, nhất quán, giới hạn và phạm vi: [Snapshot dữ liệu theo project](../../behavior.md#snapshot-dữ-liệu-theo-project).\nThân (tuỳ chọn): `note` (≤ 200 ký tự), `entities` (tập con mã entity; mặc định mọi entity của project; mã không tồn tại trả 400). Tiền điều kiện: project `ACTIVE` và `storage_status = active` (không thì 409 `project_not_active`), chế độ lưu trữ nằm trong `PICUSBASE_SNAPSHOT_STORAGE_MODES` (mặc định `shared`; ngoài ra 422 `unsupported_storage_mode`). Project `system` bị từ chối 400. Thứ tự kiểm: xác thực và quyền, cờ `PICUSBASE_SNAPSHOTS_ENABLED` (tắt thì 503), tham số, tiền điều kiện của project (409, 422), mã `entities`, khoá project, trần.\nMỗi project tối đa một snapshot hoặc khôi phục chạy cùng lúc (409 `snapshot_busy`) và `PICUSBASE_SNAPSHOT_MAX_PER_PROJECT` bản `manual` và `scheduled` chưa `failed` (409 `snapshot_limit`; xoá bớt bằng `delete_project_snapshot`); trần này chỉ áp cho lời gọi tay, bản `scheduled` của vòng lịch không chịu. Tổng `bytes` của mọi snapshot đã chạm `PICUSBASE_SNAPSHOT_MAX_TOTAL_BYTES` thì 507 `storage_full`. Một snapshot vượt `PICUSBASE_SNAPSHOT_MAX_BYTES` (đã nén) thất bại ở nền với `snapshot_too_large`, không phải ở phản hồi này.",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project, ví dụ `p_ab12cd34`.",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": {
+    "required": false,
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "note": {
+         "type": "string",
+         "maxLength": 200
+        },
+        "entities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "Mã entity cần chụp; mặc định tất cả."
+        }
+       }
+      },
+      "example": {
+       "note": "before the import"
+      }
+     }
+    }
+   },
+   "responses": {
+    "202": "Đã nhận; snapshot ở trạng thái `queued`.",
+    "400": "`invalid_request`: thân sai, `note` quá dài, `entities` có mã không tồn tại, hoặc project `system`.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của project (kể cả người ngoài và project không tồn tại).",
+    "409": "`project_not_active` (project không `ACTIVE` hoặc `storage_status` khác `active`), `snapshot_busy` (project đang có snapshot hoặc khôi phục chạy) hoặc `snapshot_limit` (đủ `PICUSBASE_SNAPSHOT_MAX_PER_PROJECT` bản).",
+    "422": "`unsupported_storage_mode`: chế độ lưu trữ của project ngoài `PICUSBASE_SNAPSHOT_STORAGE_MODES` (mặc định chỉ `shared` được phép).",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền) hoặc `storage_unavailable` (không với tới S3 hoặc bucket thiếu).",
+    "507": "`storage_full`: tổng `bytes` của mọi snapshot đã chạm `PICUSBASE_SNAPSHOT_MAX_TOTAL_BYTES`."
+   }
+  },
+  {
+   "operationId": "delete_project_snapshot",
+   "method": "DELETE",
+   "path": "/platform/projects/{ref}/snapshots/{snapshot_id}",
+   "summary": "Xoá một snapshot",
+   "description": "Xoá đối tượng của snapshot trong bucket rồi xoá hàng `system_project_snapshots`. Chỉ owner/admin của project. Không xoá được snapshot đang `queued` hoặc `running` (409 `snapshot_not_ready`) hay đang được một khôi phục tham chiếu (409 `snapshot_in_use`, kể cả snapshot `pre-restore` của khôi phục đó). Không hoàn tác.",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project.",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "snapshot_id",
+     "in": "path",
+     "required": true,
+     "description": "Id snapshot (UUID).",
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Đã xoá.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của project.",
+    "404": "`snapshot_not_found`.",
+    "409": "`snapshot_not_ready` (đang `queued` hoặc `running`) hoặc `snapshot_in_use` (một khôi phục đang tham chiếu).",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền) hoặc `storage_unavailable`."
+   }
+  },
+  {
+   "operationId": "get_project_snapshot",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/snapshots/{snapshot_id}",
+   "summary": "Xem một snapshot và tiến độ",
+   "description": "Trạng thái, tiến độ (`progress`), lỗi (`error_code`, `error`), `consistency`, `encryption`, tổng số dòng và byte, danh sách entity (`entities`: `code`, `rows`, `bytes`) và `active_restore_id` (khôi phục đang tham chiếu snapshot này, hoặc `null`). Chỉ owner/admin của project. Snapshot không thuộc `{ref}` (hoặc không tồn tại) trả 404 `snapshot_not_found`, sau khi kiểm quyền.",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project.",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "snapshot_id",
+     "in": "path",
+     "required": true,
+     "description": "Id snapshot (UUID).",
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Snapshot.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của project.",
+    "404": "`snapshot_not_found`: không có snapshot đó trong project.",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền)."
+   }
+  },
+  {
+   "operationId": "restore_project_snapshot",
+   "method": "POST",
+   "path": "/platform/projects/{ref}/snapshots/{snapshot_id}/restore",
+   "summary": "Khôi phục dữ liệu entity từ một snapshot",
+   "description": "Khôi phục từ snapshot `succeeded` của project `{ref}` (nguồn) vào chính nó (`mode: in_place`) hoặc vào project khác (`mode: new_project`, đòi `target_project_ref`; project đích phải có sẵn và đã `deploy schema` với cùng bảng và cột). Thao tác phá huỷ: với mỗi entity được khôi phục, dữ liệu hiện có của đích (`tenant_id` = đích) bị xoá rồi nạp từ snapshot; entity ngoài snapshot hoặc ngoài `entities` không đổi; không chạy workflow hay hook (ghi SQL trực tiếp). `tenant_id` của mọi dòng khôi phục là đích.\nQuyền: `project-manager` ở nguồn **và** ở đích. `confirm` phải bằng `project_ref` của đích, kể cả `new_project` (đích có thể đang có dữ liệu); thiếu hoặc sai trả 400 và không làm gì (không chụp `pre-restore`). `entities` (tập con mã entity, mặc định mọi entity của snapshot).\n`dry_run: true`: chỉ đọc manifest và đối chiếu bảng và cột của đích; không cần `confirm`, không băm phần, không ghi gì; trả 200 `{dry_run, verified: false, snapshot_id, target_ref, entities: [{code, rows}], warnings}`, hoặc cùng các lỗi như một lần chạy thật tới bước đối chiếu: 400, 403, 404, 409 (kể cả `project_not_active`), 422 `schema_mismatch` nêu tên bảng, cột, và 422 `checksum_mismatch` hoặc `snapshot_corrupt` khi manifest hỏng. `warnings` nêu từng entity mà đích đang có dòng (bị xoá trước; bản `pre-restore` giữ lại) và các cột thừa của đích sẽ nhận giá trị mặc định.\nCòn lại trả 202 với `SnapshotRestore` ở trạng thái `queued`; theo dõi bằng `get_project_snapshot_restore` (với `ref` = đích). Tác vụ chạy nền theo các pha `verifying` (băm mọi phần theo manifest; sai thì `failed` với `checksum_mismatch` hoặc `snapshot_corrupt`, chưa đụng dữ liệu), `preflight` (đối chiếu schema đích; thiếu bảng, thiếu cột hoặc khác kiểu thì `failed` với `schema_mismatch` nêu tên và gợi ý `deploy schema`; cột thừa ở đích nhận giá trị mặc định), `pre-restore` (chụp các entity sắp ghi của đích thành snapshot `kind=pre-restore`, ghi vào `pre_snapshot_id`; bỏ qua nếu các bảng đó trống; lỗi thì dừng trước khi ghi), `applying` (từng entity: `DELETE ... LIMIT 50000` lặp tới khi hết, rồi chạy từng phần; dùng chung cài đặt với `restore_project_data`). Mỗi project tối đa một snapshot hoặc khôi phục chạy cùng lúc, tính theo đích.\nKhông rollback. Không có chế độ bảo trì: ghi đồng thời vào đích trong lúc khôi phục không được bảo vệ, và một entity có thể tạm trống hoặc dở giữa `DELETE` và `INSERT`. Lỗi giữa chừng thì khôi phục lại từ `pre_snapshot_id`.",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project nguồn của snapshot.",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "snapshot_id",
+     "in": "path",
+     "required": true,
+     "description": "Id snapshot (UUID).",
+     "schema": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   ],
+   "requestBody": {
+    "required": true,
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "mode": {
+         "type": "string",
+         "enum": [
+          "in_place",
+          "new_project"
+         ]
+        },
+        "target_project_ref": {
+         "type": "string",
+         "description": "Bắt buộc khi `new_project`; vắng hoặc bằng `{ref}` khi `in_place`."
+        },
+        "confirm": {
+         "type": "string",
+         "description": "Phải bằng `project_ref` của đích; bắt buộc trừ khi `dry_run`."
+        },
+        "entities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "dry_run": {
+         "type": "boolean",
+         "default": false
+        }
+       },
+       "required": [
+        "mode"
+       ]
+      },
+      "example": {
+       "mode": "in_place",
+       "confirm": "p_ab12cd34"
+      }
+     }
+    }
+   },
+   "responses": {
+    "200": "Chỉ với `dry_run`; xem mô tả.",
+    "202": "Đã nhận; khôi phục ở trạng thái `queued`.",
+    "400": "`invalid_request`: thân sai, `confirm` thiếu hoặc khác ref đích, `mode` hoặc `target_project_ref` không hợp lệ, `entities` có mã không có trong snapshot.",
+    "401": "Không có thông tin xác thực.",
+    "403": "Người gọi không phải owner/admin của nguồn hoặc của đích.",
+    "404": "`snapshot_not_found`: không có snapshot đó trong project nguồn.",
+    "409": "`project_not_active` (đích không `ACTIVE` hoặc `storage_status` khác `active`), `snapshot_busy` (đích đang có snapshot hoặc khôi phục chạy) hoặc `snapshot_not_ready` (snapshot chưa `succeeded`).",
+    "422": "`schema_mismatch`, `checksum_mismatch` và `snapshot_corrupt` (chỉ ở `dry_run`; khi chạy thật ghi vào hàng khôi phục), `unsupported_storage_mode` (chế độ của đích ngoài `PICUSBASE_SNAPSHOT_STORAGE_MODES`), `key_unavailable` (snapshot mã hoá mà cụm không có identity).",
+    "503": "`snapshots_disabled` (cờ tắt, trả sau khi kiểm quyền) hoặc `storage_unavailable`."
+   }
+  },
+  {
    "operationId": "promote_project_storage",
    "method": "POST",
    "path": "/platform/projects/{ref}/storage/promote",
    "summary": "Nâng project từ shared lên dedicated (keyspace riêng)",
-   "description": "",
+   "description": "Chạy nền: tạo keyspace Vitess riêng rồi chuyển dữ liệu; `storage_status` thành `provisioning` ngay. Từ chối nếu đã `dedicated` hoặc đang `provisioning`. Chỉ owner.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6089,7 +6749,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/storage/reshard",
    "summary": "Đổi số shard của project dedicated_sharded",
-   "description": "",
+   "description": "Một tác vụ nền chạy trọn: copy → VDiff → SwitchTraffic → hoàn tất; `storage_status` đi qua `resharding` → `reshard_switching` → `active` (hoặc `reshard_failed`). Chỉ owner.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6138,7 +6798,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/storage/reshard/abort",
    "summary": "Huỷ reshard đang chạy hoặc đã lỗi",
-   "description": "",
+   "description": "Quay lui reshard (đang chạy hoặc `reshard_failed`). Chỉ owner.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6167,7 +6827,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/storage/shard",
    "summary": "Chia project dedicated thành keyspace nhiều shard",
-   "description": "",
+   "description": "Chạy nền: tạo keyspace N shard và quy trình MoveTables; `storage_status` đi qua `sharding` → `sharding_switching` → `active` (hoặc `sharding_failed`). `shard_count` phải từ 1 đến 16 (chú thích mã nói 2 hoặc 4). Chỉ owner.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6216,7 +6876,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/storage/shard/abort",
    "summary": "Huỷ chia shard đang chạy hoặc đã lỗi",
-   "description": "",
+   "description": "Huỷ workflow, gỡ keyspace được quản lý và đưa project về `dedicated`. Chỉ owner.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6245,7 +6905,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/storage/usage",
    "summary": "Mức dùng lưu trữ cơ sở dữ liệu của project",
-   "description": "",
+   "description": "Dung lượng và số dòng ước lượng từ `information_schema` (theo từng shard với `dedicated_sharded`), cấu trúc shard và tình trạng tablet từ `vtctldclient GetTablets`, kèm trạng thái workflow đang chạy. Mọi thành viên project đọc được.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6274,7 +6934,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/uploads",
    "summary": "Tải tệp lên kho tệp phẳng của project (ảnh field)",
-   "description": "",
+   "description": "Thân RAW tối đa 15 MB (HTTP 20 MB) với `X-Filename` và `Content-Type`. Lưu vào bucket `uploads` (tự tạo, công khai) với khoá `<uuid>_<tên đã làm sạch>`. Trả `url` tương đối để lưu vào field `data_type: image`.\nCần Bearer thật; đổi token storage chứng minh quyền ở project.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6324,7 +6984,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/uploads/{key}",
    "summary": "Tải tệp từ kho tệp phẳng của project",
-   "description": "",
+   "description": "Cần Bearer hoặc `?token=` (cho `<img src>`; frontend nối `?token=` vào URL ảnh). `key` không chứa `/` hay `..`. Stream tệp với `Cache-Control: private, max-age=300`.\nKho tệp này thuộc cả project, không gắn với thực thể nào (khoá trả về nằm trong giá trị field `image`): quyền là quyền đổi được token `storage` của project (người dùng của pool project hoặc thành viên tổ chức), không có kiểm quyền theo thực thể.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6369,11 +7029,61 @@
    }
   },
   {
+   "operationId": "get_project_usage",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/usage",
+   "summary": "Mức dùng hằng ngày của project",
+   "description": "Số liệu theo ngày UTC của project, đọc từ `system_project_usage_daily` (tác vụ nền thu mỗi giờ, hoặc `collect_usage`): số lần chạy function, lỗi, tổng thời lượng, đỉnh số lần chạy mỗi giây, dung lượng database, số kết nối database cao nhất, dung lượng storage, số người dùng của user pool và số lần suýt bị chặn (`would_block_count`).\nCột `null` = không đo được, khác 0: `db_bytes` khi truy vấn kích thước lỗi, `db_connections_max` với project không `shared`, `storage_bytes` khi chưa đo storage, `user_count` khi không đọc được pool. Ngày chưa có hàng không nằm trong `days` (chưa thu, không phải 0).\n`from` và `to` là ngày UTC `YYYY-MM-DD`, gồm cả hai đầu. Mặc định `to` là hôm nay và `from` là 29 ngày trước `to`; khoảng tối đa 400 ngày (số ngày dữ liệu được giữ). `from` sau `to`, ngày sai định dạng hoặc khoảng quá dài trả 400. `days` sắp theo ngày tăng dần.\n`limits` là hạn mức hiệu lực của project, như `get_project_limits` (`mode` chỉ có khi người gọi là superuser).\nKhác `get_project_storage_usage`: thao tác đó đo database ngay lúc gọi; thao tác này trả số đã thu theo ngày và có lịch sử.\nSố function chỉ có khi dispatcher ghi lần chạy vào `system_logs` (`PICUSBASE_RUNLOG_URL`) và là cận dưới: dispatcher bỏ dòng log khi hàng đợi đầy. `db_connections_max` là mẫu theo giờ nên có thể bỏ lỡ đỉnh ngắn.",
+   "status": "implemented",
+   "auth": "bearer",
+   "permissions": [
+    "project-member"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "from",
+     "in": "query",
+     "required": false,
+     "description": "Ngày UTC đầu tiên (`YYYY-MM-DD`).",
+     "schema": {
+      "type": "string",
+      "format": "date"
+     }
+    },
+    {
+     "name": "to",
+     "in": "query",
+     "required": false,
+     "description": "Ngày UTC cuối cùng (`YYYY-MM-DD`).",
+     "schema": {
+      "type": "string",
+      "format": "date"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Mức dùng theo ngày và hạn mức hiệu lực.",
+    "400": "`from` hoặc `to` sai định dạng, `from` sau `to`, hoặc khoảng quá 400 ngày.",
+    "403": "Người gọi không thuộc project (thân text `Unauthorized`), hoặc project không tồn tại.",
+    "500": "Lỗi truy vấn (thân text là thông báo lỗi). Bảng chưa tồn tại trả 200 với `days` rỗng."
+   }
+  },
+  {
    "operationId": "run_workflow",
    "method": "POST",
    "path": "/platform/projects/{ref}/workflows/{workflow_id}/run",
    "summary": "Chạy ngay một workflow",
-   "description": "",
+   "description": "Yêu cầu quyền ghi (`write`) trên thực thể `workflow_definition`. Nạp `workflow_definition` theo `workflow_id`, chạy đồ thị bằng `picus-workflow-engine` ở nguồn `manual` (đồng bộ, trả sau khi xong), ghi vết vào `entity_workflow_run`.\nWorkflow rỗng hoặc không tồn tại trả 422. Workflow cũng chạy tự động theo sự kiện ghi dữ liệu (nền) và theo lịch (`scheduler_loop`).\nLỗi trả JSON `{\"error\": \"<thông báo>\"}` với mã thật (kiểu JSON của mô hình lỗi chung, xem `api/authoring.md`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6412,7 +7122,7 @@
    "method": "POST",
    "path": "/platform/registrations",
    "summary": "Gửi yêu cầu đăng ký tài khoản nền tảng (chờ duyệt)",
-   "description": "",
+   "description": "Công khai, không cần xác thực. Lưu một yêu cầu vào `system_registration_requests` ở trạng thái `pending_verification` và gửi thư xác thực email (qua `send_internal_mail`, liên kết dẫn tới `verify_registration_email`); chỉ sau khi email được xác thực yêu cầu mới thành `pending` (chờ duyệt). Chưa tạo người dùng hay tổ chức. Nếu auth-service chưa cấu hình SMTP (`EMAIL_NOT_CONFIGURED`), bước xác thực email được bỏ qua và yêu cầu vào thẳng `pending` như trước (triển khai chưa có thư vẫn dùng được). Gửi thư lỗi vì nguyên nhân khác: yêu cầu vẫn được lưu ở `pending_verification` và người đăng ký dùng `resend_registration_verification`. Khi superuser duyệt (`approve_registration`), hệ thống tạo người dùng trong System Auth Pool và tổ chức đầu tiên (`organization_name`) có người đó làm `owner`. Một tài khoản không bị giới hạn ở một tổ chức: sau khi đăng nhập, người đó tự tạo thêm tổ chức bằng `create_organization` (mỗi tổ chức mới cũng có họ làm `owner`).\nMật khẩu chỉ được lưu dưới dạng băm bcrypt, không bao giờ lưu hoặc trả lại bản rõ. Chính sách: 8 đến 72 byte, không trùng email. `email` được chuẩn hoá thành chữ thường.\nLuôn trả `202` với yêu cầu hợp lệ, kể cả khi email đã có tài khoản hoặc đã có yêu cầu chờ (không lộ email nào đã đăng ký); xung đột chỉ phát hiện ở bước duyệt. Mỗi email tối đa 3 yêu cầu `pending` hoặc `pending_verification` cùng lúc (yêu cầu vượt quá vẫn trả `202` nhưng không lưu thêm).\nGiới hạn tần suất: tối đa 5 yêu cầu mỗi giờ cho mỗi địa chỉ IP (lấy phần tử ngoài cùng bên phải của `X-Forwarded-For`), bộ đếm trong bộ nhớ của từng bản console-api.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -6473,7 +7183,7 @@
    "method": "POST",
    "path": "/platform/registrations/verify",
    "summary": "Xác thực email của một yêu cầu đăng ký",
-   "description": "",
+   "description": "Công khai. Liên kết trong thư do `submit_registration` dẫn tới trang `/verify-email?id=…&token=…` của Console; trang đó gọi thao tác này. `token` được so băm (thời gian không đổi), **dùng một lần** và sống 24 giờ.\nThành công: yêu cầu chuyển từ `pending_verification` sang `pending` (vào hàng chờ duyệt), `email_verified_at` được đặt. Gọi lại với yêu cầu đã xác thực trả `200` với `status` hiện tại (không lỗi).\nToken sai, hết hạn hoặc `id` lạ: **400** `INVALID_OR_EXPIRED` với cùng một thông điệp (không phân biệt lý do). Giới hạn 30 lần mỗi phút cho mỗi IP.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -6514,7 +7224,7 @@
    "method": "GET",
    "path": "/platform/registrations/{id}",
    "summary": "Xem trạng thái một yêu cầu đăng ký",
-   "description": "",
+   "description": "Công khai; chỉ người biết `id` (UUID ngẫu nhiên do `submit_registration` trả) mới xem được. Không trả email, họ tên, tên tổ chức hay bất kỳ dữ liệu cá nhân nào, và không có cách liệt kê.\nTrạng thái: `pending_verification` (chờ người đăng ký bấm liên kết trong email; xem `verify_registration_email`), `pending` (đã xác thực email, chờ duyệt), `approved` (đã tạo tài khoản và tổ chức, đăng nhập Console được), `rejected` (kèm `rejection_reason`).",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -6544,7 +7254,7 @@
    "method": "POST",
    "path": "/platform/registrations/{id}/resend-verification",
    "summary": "Gửi lại thư xác thực email của yêu cầu đăng ký",
-   "description": "",
+   "description": "Công khai; người biết `id` (UUID ngẫu nhiên) mới gọi được. Chỉ có tác dụng với yêu cầu `pending_verification`: tạo token mới (token cũ mất hiệu lực), hết hạn sau 24 giờ, và gửi lại thư.\n**Luôn trả 202** cùng một thân dù `id` có tồn tại hay không hay yêu cầu đã xác thực. Giới hạn: cách nhau tối thiểu 60 giây cho mỗi yêu cầu, 5 lần mỗi giờ cho mỗi IP; vượt giới hạn trả **429** kèm `Retry-After`.",
    "status": "implemented",
    "auth": "none",
    "permissions": [
@@ -6572,7 +7282,7 @@
    "method": "GET",
    "path": "/platform/storage/summary",
    "summary": "Số project theo từng tầng lưu trữ trên toàn cụm",
-   "description": "",
+   "description": "Đếm `system_projects` theo `storage_mode` để lập kế hoạch dung lượng. Chỉ superuser.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6585,11 +7295,80 @@
    }
   },
   {
+   "operationId": "list_usage_by_project",
+   "method": "GET",
+   "path": "/platform/usage",
+   "summary": "Mức dùng của mọi project trong một ngày, xếp theo một chỉ số",
+   "description": "Dành cho trang Usage của ops: mỗi dòng là một project trong ngày `day` (UTC, mặc định hôm nay), cùng các cột như `get_project_usage`. Xếp giảm dần theo `order_by` (mặc định `function_invocations`); dòng `null` xếp cuối. Không có `limits` ở đây.\n`limit` mặc định 50, tối đa 500. `order_by` ngoài danh sách (`function_invocations`, `function_errors`, `function_peak_rps`, `db_bytes`, `db_connections_max`, `storage_bytes`, `user_count`, `would_block_count`) hoặc `day` sai định dạng trả 400.\nChỉ superuser.",
+   "status": "implemented",
+   "auth": "bearer",
+   "permissions": [
+    "superuser"
+   ],
+   "parameters": [
+    {
+     "name": "day",
+     "in": "query",
+     "required": false,
+     "description": "Ngày UTC (`YYYY-MM-DD`); mặc định hôm nay.",
+     "schema": {
+      "type": "string",
+      "format": "date"
+     }
+    },
+    {
+     "name": "order_by",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Các dòng mức dùng.",
+    "400": "`order_by` ngoài danh sách, `day` sai định dạng, hoặc `limit` ngoài 1 đến 500.",
+    "403": "Người gọi không phải superuser.",
+    "500": "Lỗi truy vấn."
+   }
+  },
+  {
+   "operationId": "collect_usage",
+   "method": "POST",
+   "path": "/platform/usage/collect",
+   "summary": "Chạy tác vụ thu mức dùng ngay",
+   "description": "Chạy ngay một lượt của tác vụ nền thu mức dùng (cùng lượt mỗi giờ): cập nhật hàng của hôm nay và hôm qua cho mọi project. Idempotent (ghi đè bằng `INSERT ... ON DUPLICATE KEY UPDATE`). Trả `{day, projects, took_ms}` khi xong; `day` là ngày UTC hôm nay.\nMột lượt đang chạy (của tác vụ nền hoặc của lời gọi khác) thì trả 409, không chạy chồng. Chỉ superuser.",
+   "status": "implemented",
+   "auth": "bearer",
+   "permissions": [
+    "superuser"
+   ],
+   "parameters": [],
+   "requestBody": null,
+   "responses": {
+    "200": "Lượt thu đã xong.",
+    "403": "Người gọi không phải superuser.",
+    "409": "Một lượt thu đang chạy.",
+    "500": "Lỗi ghi bảng."
+   }
+  },
+  {
    "operationId": "get_project_api_keys",
    "method": "GET",
    "path": "/platform/v1/projects/{ref}/api-keys",
    "summary": "Lấy khoá API anon và service_role của project",
-   "description": "",
+   "description": "Ký hai JWT HS256 bằng `auth_user_pools.jwt_secret` của project (tự sinh nếu chưa có): `anon` và `service_role`, claims `ref`, `role`, `iat`, hạn 10 năm. Chỉ owner/admin (hoặc superuser).\nNơi tiêu thụ (đọc mã `staging` 2026-12-05): auth-service và console-api chỉ chấp nhận HS256 khi bật `PICUSBASE_AUTH_ALLOW_LEGACY_HS256_VERIFY` (mặc định `false` trong chart và trên staging; chỉ `values-local.yaml` bật), nên với cấu hình mặc định hai khoá không gọi được API nào. Chỗ duy nhất còn dùng là cổng `apikey` của `POST /auth/login` (`login_with_password`), nơi `anon` và `service_role` có quyền như nhau. Storage, realtime, compute và kube-manager không xác minh HS256.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6619,7 +7398,7 @@
    "method": "POST",
    "path": "/platform/v1/projects/{ref}/api-keys/rotate",
    "summary": "Đổi bí mật ký và cấp lại khoá API",
-   "description": "",
+   "description": "Sinh `jwt_secret` mới cho user pool của project, vô hiệu mọi khoá cũ, trả khoá `anon` và `service_role` mới. Chỉ owner/admin.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6649,7 +7428,7 @@
    "method": "GET",
    "path": "/pool-admin/check-superuser",
    "summary": "Người gọi có phải superuser không",
-   "description": "",
+   "description": "Trả `true`/`false` theo định nghĩa superuser chung của console-api: `auth_users.is_super_admin` là true, hoặc `auth_users.role` là `superuser` hoặc `service_role`. Cùng định nghĩa với mọi thao tác khác kiểm superuser (`list_organizations`, `delete_organization`, thao tác `/system/*`…).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6667,7 +7446,7 @@
    "method": "GET",
    "path": "/pool-admin/orgs/{org_id}/pools",
    "summary": "Liệt kê pool của một tổ chức (kèm pool toàn cục)",
-   "description": "",
+   "description": "`org_id` có thể là UUID tổ chức hoặc chuỗi `global`. `global`: chỉ superuser, trả pool không thuộc tổ chức nào. UUID: thành viên owner/admin hoặc superuser (developer và người ngoài bị từ chối), trả pool của tổ chức CỘNG pool toàn cục (`organization_id IS NULL`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6698,7 +7477,7 @@
    "method": "POST",
    "path": "/pool-admin/orgs/{org_id}/pools",
    "summary": "Tạo user pool trong tổ chức",
-   "description": "",
+   "description": "Cần owner/admin của tổ chức. Cùng hiệu ứng với `create_org_user_pool` (không bootstrap người dùng gốc).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6751,7 +7530,7 @@
    "method": "GET",
    "path": "/pool-admin/pools",
    "summary": "Liệt kê user pool người gọi quản lý được",
-   "description": "",
+   "description": "Superuser thấy mọi pool. Người khác thấy pool của các tổ chức mà họ là owner/admin; không có thì mảng rỗng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6769,7 +7548,7 @@
    "method": "POST",
    "path": "/pool-admin/pools",
    "summary": "Tạo user pool",
-   "description": "",
+   "description": "Có `organization_id` thì người gọi phải là owner/admin của tổ chức; không có thì tạo pool toàn cục và chỉ superuser được. Không bootstrap người dùng gốc.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6815,7 +7594,7 @@
    "method": "DELETE",
    "path": "/pool-admin/pools/{pool_id}",
    "summary": "Xoá user pool",
-   "description": "",
+   "description": "Cần owner/admin của tổ chức sở hữu pool, hoặc superuser. Chỉ xoá được pool không còn dùng: không project nào dùng pool (`system_projects.user_pool_id`) và không còn người dùng nào chưa bị xoá. Pool còn dùng trả 409 với thông báo nêu số project và số người dùng; không có cờ ép xoá. Pool không thuộc tổ chức nào (pool toàn cục) trả 403.\nXoá trong một giao dịch ở keyspace `auth`: client OAuth, nhà cung cấp danh tính, nhóm và thành viên nhóm, binding, trạng thái rủi ro đăng nhập, cấu hình phương thức đăng nhập và cờ tự đăng ký (`auth_pool_login_methods`, `auth_pool_settings`), các người dùng đã xoá mềm của pool cùng refresh token, mã OAuth, personal access token của họ, rồi hàng pool. Không hoàn tác.",
    "status": "implemented",
    "auth": "bearer",
    "permissions": [
@@ -6849,7 +7628,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}",
    "summary": "Chi tiết một user pool",
-   "description": "",
+   "description": "Cần quyền vào pool: superuser, hoặc thành viên tổ chức sở hữu pool (developer chỉ khi được cấp project dùng pool này). Pool toàn cục chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6881,7 +7660,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/clients",
    "summary": "Liệt kê client OAuth của pool",
-   "description": "",
+   "description": "Trả `PoolClient` gồm `client_secret` (nếu có), `redirect_uris` và hạn token. Chỉ `owner`/`admin` của tổ chức (hoặc superuser): phản hồi chứa `client_secret`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6912,7 +7691,7 @@
    "method": "POST",
    "path": "/pool-admin/pools/{pool_id}/clients",
    "summary": "Tạo client OAuth công khai cho pool",
-   "description": "",
+   "description": "Cần owner/admin của pool. Tạo client không có bí mật (client công khai, dùng PKCE), hạn access 3600 giây, refresh 2592000 giây, với `redirect_uris` đã cho (không kiểm tra định dạng URL).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6969,7 +7748,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/config",
    "summary": "Cấu hình pool (redirect URL, chính sách mật khẩu, hạn token)",
-   "description": "",
+   "description": "Đọc `password_policy` của pool và `redirect_uris`, `token_validity_seconds`, `refresh_token_validity_seconds` của client OAuth mới nhất của pool. `email_templates` luôn null.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7000,7 +7779,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/config/password-policy",
    "summary": "Đặt chính sách mật khẩu của pool",
-   "description": "",
+   "description": "Ghi đè `auth_user_pools.password_policy` (JSON tự do).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7048,7 +7827,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/config/redirect-urls",
    "summary": "Đặt danh sách redirect URL của client OAuth mới nhất của pool",
-   "description": "",
+   "description": "Ghi đè `redirect_uris` của client OAuth được tạo gần nhất của pool (404 nếu pool chưa có client). Đây là danh sách auth-service dùng để chấp nhận `redirect_uri` ở luồng đăng nhập.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7101,7 +7880,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/config/tokens",
    "summary": "Đặt thời hạn access/refresh token của client OAuth của pool",
-   "description": "",
+   "description": "Cập nhật `token_validity_seconds` và/hoặc `refresh_token_validity_seconds` của client mới nhất (trường nào vắng thì giữ nguyên). Không kiểm tra giới hạn giá trị.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7154,7 +7933,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/groups",
    "summary": "Liệt kê nhóm của pool (chỉ đọc)",
-   "description": "",
+   "description": "Đọc `auth_user_groups` kèm số thành viên. Chưa có API tạo nhóm; bảng được định nghĩa trong `auth-schema.sql` (Cần xác minh rằng cụm đã áp dụng).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7185,7 +7964,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/login-methods",
    "summary": "Xem các phương thức đăng nhập của pool",
-   "description": "",
+   "description": "Chuyển yêu cầu tới `get_pool_login_methods` của auth-service (xem `set_pool_login_methods` ở dịch vụ auth) và trả `login_methods` cùng cờ `allow_email_signup`. Pool chưa từng đặt trả `[\"password\"]` và `false`.\nQuyền như các thao tác cấu hình pool khác: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7214,7 +7993,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/login-methods",
    "summary": "Đặt các phương thức đăng nhập của pool",
-   "description": "",
+   "description": "Thay toàn bộ danh sách `login_methods` của pool: tập con không rỗng của `password`, `email_otp`, `email_magic_link`, `google`, không trùng, và đặt cờ `allow_email_signup` (cho phép email chưa có tài khoản tự đăng ký bằng mã hoặc liên kết, mặc định `false`, thiếu thì giữ giá trị đang lưu). Sau khi kiểm quyền, console-api **chuyển yêu cầu** tới `set_pool_login_methods` của auth-service bằng thông tin xác thực nội bộ (như `update_pool_provider`) và trả nguyên phản hồi; mọi kiểm tra nội dung (giá trị lạ, `google`, cờ bật cần phương thức email, cờ không bật cho pool của Console) do auth-service làm và trả **400**. Có hiệu lực ngay với trang đăng nhập hosted của mọi client của pool.\nQuyền: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser.\nPhương thức email chỉ hoạt động khi auth-service đã cấu hình SMTP; console-api không biết điều đó, nên Console chỉ nhắc người dùng. `google` chỉ được thêm khi `auth_identity_providers` có dòng `google` đang bật của pool (xem `update_pool_provider`), nếu không **400**.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7274,7 +8053,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/providers",
    "summary": "Liệt kê nhà cung cấp đăng nhập ngoài của pool",
-   "description": "",
+   "description": "Đọc `auth_identity_providers` (loại, tên, bật/tắt, `client_id`, `allow_signup`, có secret hay không). Không bao giờ trả secret. Ghi bằng `update_pool_provider`, xoá bằng `delete_pool_provider`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7305,7 +8084,7 @@
    "method": "DELETE",
    "path": "/pool-admin/pools/{pool_id}/providers/{provider_type}",
    "summary": "Xoá nhà cung cấp đăng nhập ngoài của pool",
-   "description": "",
+   "description": "Kiểm quyền như `update_pool_provider`, rồi gọi `delete_pool_identity_provider` của auth-service bằng thông tin xác thực nội bộ; mã trạng thái được trả lại nguyên (409 khi `login_methods` của pool còn chứa phương thức này).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7346,7 +8125,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/providers/{provider_type}",
    "summary": "Tạo hoặc sửa nhà cung cấp đăng nhập ngoài (Google) của pool",
-   "description": "",
+   "description": "Kiểm quyền như các thao tác cấu hình pool khác (superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser), rồi chuyển nguyên thân sang `set_pool_identity_provider` của auth-service bằng thông tin xác thực nội bộ của console-api (token của người gọi không được chuyển). console-api không giữ khoá mã hoá secret và không đọc secret.\nThân, phản hồi và lỗi như `set_pool_identity_provider`; mã trạng thái của auth-service được trả lại nguyên.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7417,7 +8196,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/users",
    "summary": "Liệt kê người dùng của pool",
-   "description": "",
+   "description": "Trả `PoolUser` (id, email, status `active`|`pending`|`banned`|`unknown`, role, thời điểm xác nhận email/đăng nhập cuối, khoá, metadata người dùng và ứng dụng), mới nhất trước, không gồm người dùng đã xoá mềm.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7448,7 +8227,7 @@
    "method": "POST",
    "path": "/pool-admin/pools/{pool_id}/users",
    "summary": "Tạo người dùng trong pool (qua auth-service)",
-   "description": "",
+   "description": "Cần owner/admin của pool. Proxy sang `create_auth_user` (`POST /auth/admin/users`) của auth-service bằng credential dịch vụ nội bộ của console-api (sau khi tự kiểm owner/admin của pool) và `x-project-ref` = `project_ref` (mặc định `system`). Trường `access_token` trong thân không còn dùng (bỏ qua, giữ để tương thích).\nThiếu email hoặc mật khẩu thì 400. Dùng khi dựng tài khoản nhân viên cho tenant.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7517,7 +8296,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/users/{user_id}",
    "summary": "Chi tiết một người dùng của pool",
-   "description": "",
+   "description": "Như một phần tử của `list_pool_users`. 404 nếu không thuộc pool hoặc đã xoá mềm.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7559,7 +8338,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/users/{user_id}/ban",
    "summary": "Khoá hoặc mở khoá người dùng (qua auth-service)",
-   "description": "",
+   "description": "Cần owner/admin của pool. Proxy sang `PUT /auth/admin/users/{user_id}` với `{ban_duration}` (`none` để mở khoá; mặc định `none`), bằng credential dịch vụ nội bộ của console-api (không dùng token người gọi). `user_id` phải thuộc `pool_id`, nếu không trả 404. Trường `access_token` trong thân không còn dùng (bỏ qua).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7628,7 +8407,7 @@
    "method": "POST",
    "path": "/pool-admin/pools/{pool_id}/users/{user_id}/confirm-email",
    "summary": "Xác nhận email người dùng thủ công",
-   "description": "",
+   "description": "Cần owner/admin của pool. Đặt `email_confirmed_at = NOW()` trực tiếp trong DB cho người dùng thuộc pool.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7669,7 +8448,7 @@
    "method": "POST",
    "path": "/pool-admin/pools/{pool_id}/users/{user_id}/delete",
    "summary": "Xoá người dùng của pool (qua auth-service)",
-   "description": "",
+   "description": "Dùng POST (không phải DELETE) vì có thân. Cần owner/admin của pool. Proxy sang `DELETE /auth/admin/users/{user_id}` của auth-service bằng credential dịch vụ nội bộ của console-api. `user_id` phải thuộc `pool_id`, nếu không trả 404. Trường `access_token` trong thân không còn dùng (bỏ qua).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7734,7 +8513,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/users/{user_id}/password",
    "summary": "Đặt lại mật khẩu người dùng (qua auth-service)",
-   "description": "",
+   "description": "Cần owner/admin của pool. Proxy sang `PUT /auth/admin/users/{user_id}` của auth-service với `{password}`, bằng credential dịch vụ nội bộ của console-api (không dùng token người gọi). `user_id` phải thuộc `pool_id`, nếu không trả 404. Trường `access_token` trong thân không còn dùng (bỏ qua). Mật khẩu rỗng thì 400.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7804,7 +8583,7 @@
    "method": "POST",
    "path": "/sql",
    "summary": "Chạy SQL tuỳ ý trên database của project",
-   "description": "",
+   "description": "Chạy một câu SQL (kèm tham số vị trí `?`) trên database của project do header `X-Project-Ref` chỉ định; thiếu header trả 400. Dấu `;` cuối câu bị cắt.\nKết quả: câu lệnh trả tập dòng (`SELECT`, `WITH`, `VALUES`, `SHOW`, `DESCRIBE`, `EXPLAIN`, `TABLE`) trả mảng đối tượng; câu lệnh ghi trả `[{\"affected_rows\": n}]`.\nKiểu giá trị như `meta_run_query`: số nguyên, `FLOAT`, `DOUBLE` và `DECIMAL` (kể cả kết quả của `SUM` và `AVG`) trả number (`DECIMAL` mất độ chính xác ngoài phạm vi số thực 64 bit), `DATE`/`DATETIME` trả chuỗi, nhị phân trả base64.\n`database` chỉ có hiệu lực với project `system` (chọn database đích); giá trị khác `system` cho project thường bị từ chối 400.\nHạn mức `db_connections` của project (xem [Hạn mức và mức dùng](../../behavior.md#hạn-mức-và-mức-dùng)): ở `enforce`, khi mọi kết nối của pool project đang bận và không có kết nối rảnh sau `PICUSBASE_DB_ACQUIRE_TIMEOUT_MS` (mặc định 5000), trả 429 thay vì chờ mãi.\nĐây là quyền rất rộng: mọi thành viên của project (kể cả vai trò developer được cấp project) chạy được DDL/DML trên toàn database của project. Dùng cho trình soạn SQL của Console, không dùng cho ứng dụng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7859,7 +8638,8 @@
     "200": "Mảng dòng kết quả hoặc `[{affected_rows}]`.",
     "400": "`X-Project-Ref` thiếu hoặc không hợp lệ, hoặc `database` không hợp lệ.",
     "403": "Người gọi không phải owner/admin của project (hoặc không phải superuser với project `system`).",
-    "500": "Lỗi SQL; thân là thông báo lỗi của cơ sở dữ liệu."
+    "429": "Hạn mức `db_connections` ở chế độ `enforce`: không có kết nối rảnh trong thời gian chờ, hoặc MySQL từ chối vì `MAX_USER_CONNECTIONS` (chỉ project `shared`). Thân JSON `{\"error\", \"code\": \"quota_exceeded\", \"limit\": \"db_connections\", \"retry_after\"}`, kèm `Retry-After` và `x-picus-limit`.",
+    "500": "Lỗi SQL; thân là thông báo lỗi của MySQL/vtgate."
    }
   },
   {
@@ -7867,7 +8647,7 @@
    "method": "GET",
    "path": "/system/admin/cluster-size",
    "summary": "Dung lượng mọi database",
-   "description": "",
+   "description": "Tổng dung lượng bảng trên toàn mysqld kết nối được (`database_name: All Databases`). Chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7886,7 +8666,7 @@
    "method": "GET",
    "path": "/system/admin/db-health",
    "summary": "Số kết nối cơ sở dữ liệu",
-   "description": "",
+   "description": "Đếm kết nối đang chạy / rảnh từ `information_schema.processlist` và `max_connections`; `waiting_connections` luôn 0. Chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7905,7 +8685,7 @@
    "method": "GET",
    "path": "/system/admin/db-size",
    "summary": "Dung lượng database hiện tại",
-   "description": "",
+   "description": "Tổng `data_length + index_length` của database `system` (pool shard 0) kèm chuỗi định dạng. Chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7924,7 +8704,7 @@
    "method": "GET",
    "path": "/system/admin/service-health",
    "summary": "Kiểm tra sống các dịch vụ chính",
-   "description": "",
+   "description": "Gọi `GET /health` (timeout 3 giây) tới console-api, auth-service, realtime-service, compute-control-plane và (nếu `STORAGE_SERVICE_ENABLED`) storage-service. Chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7942,7 +8722,7 @@
    "method": "GET",
    "path": "/system/admin/slow-queries",
    "summary": "Truy vấn chậm (chưa hỗ trợ)",
-   "description": "",
+   "description": "Luôn trả mảng rỗng; chưa port sang `performance_schema.events_statements_summary_by_digest`. Chỉ superuser.",
    "status": "stub",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7960,7 +8740,7 @@
    "method": "GET",
    "path": "/system/admin/table-sizes",
    "summary": "50 bảng lớn nhất",
-   "description": "",
+   "description": "Từ `information_schema.tables` của database nền tảng, hoặc của một project khi truyền `project_ref`. Chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -7989,7 +8769,7 @@
    "method": "GET",
    "path": "/system/admin/version",
    "summary": "Phiên bản máy chủ cơ sở dữ liệu",
-   "description": "",
+   "description": "Trả `SELECT version()` (ví dụ `8.4.6-Vitess`). Chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -8008,7 +8788,7 @@
    "method": "GET",
    "path": "/system/kube/logs",
    "summary": "Log pod Kubernetes (từ Vector)",
-   "description": "",
+   "description": "Đọc `system_logs` theo `meta.kubernetes.*`: lọc `namespace`, `pod`, `container`, `search`; `since_minutes` (mặc định 60, tối đa 10080), `limit` (mặc định 200, tối đa 1000). Phạm vi do pipeline Vector quyết định: namespace của release picusbase và traefik-system.\nBảng/DB chưa có thì trả mảng rỗng thay vì lỗi. Chỉ superuser. Lỗi xác thực trả mã trần không có thân.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -8079,7 +8859,7 @@
    "method": "GET",
    "path": "/system/request-charts",
    "summary": "Biểu đồ lưu lượng và độ trễ theo thời gian",
-   "description": "",
+   "description": "Chuỗi thời gian `request_volume` và `latency` theo bucket của `range`; tuỳ chọn lọc theo `service`. Quyền: superuser nền tảng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -8117,7 +8897,7 @@
    "method": "GET",
    "path": "/system/request-stats",
    "summary": "Thống kê request toàn nền tảng",
-   "description": "",
+   "description": "Tổng request, độ trễ trung bình, tỉ lệ lỗi (4xx/5xx) và phân rã theo dịch vụ, tính từ `system_request_metrics` (do Vector đổ vào) trong khoảng `range` (1h, 6h, 12h, 24h mặc định, 7d, 30d). Quyền: superuser nền tảng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -8146,7 +8926,7 @@
    "method": "GET",
    "path": "/system/top-clients",
    "summary": "IP khách gọi nhiều nhất",
-   "description": "",
+   "description": "Top `limit` IP theo số request kèm dịch vụ chính và lần cuối thấy, trong khoảng `range`. Quyền: superuser nền tảng.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [

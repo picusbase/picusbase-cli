@@ -74,6 +74,8 @@ pub enum Commands {
     Gen(GenArgs),
     /// Entity record data (restore from SQL dumps)
     Data(DataArgs),
+    /// Snapshots of the entity data of a project: take, list, restore, delete
+    Snapshot(SnapshotArgs),
 
     /// Manage PicusBase platform resources (organizations, projects)
     Platform(PlatformArgs),
@@ -603,6 +605,83 @@ pub enum DataCommands {
         /// Directory with <entity>.sql files
         #[arg(long, default_value = "data")]
         dir: PathBuf,
+    },
+}
+
+#[derive(Parser)]
+pub struct SnapshotArgs {
+    #[command(subcommand)]
+    pub command: SnapshotCommands,
+}
+
+#[derive(Subcommand)]
+pub enum SnapshotCommands {
+    /// Take a snapshot of the entity data of the project (--project-ref)
+    Create {
+        /// Note, up to 200 characters
+        #[arg(long)]
+        note: Option<String>,
+        /// Entity codes to include (comma separated); default: all
+        #[arg(long, value_delimiter = ',')]
+        entities: Vec<String>,
+        /// Wait until the snapshot has finished; exit 1 if it failed
+        #[arg(long)]
+        wait: bool,
+    },
+    /// List the snapshots of the project, newest first
+    List {
+        /// manual, scheduled or pre-restore
+        #[arg(long)]
+        kind: Option<String>,
+        /// At most this many (1 to 200; the server default is 50)
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Print the JSON of the answer instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show one snapshot with its entities
+    Get {
+        /// Snapshot id
+        id: String,
+    },
+    /// Delete a snapshot and its stored objects
+    Delete {
+        /// Snapshot id
+        id: String,
+        /// Send the request; without it nothing is deleted
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Restore a snapshot of the project (--project-ref) in place or into another project.
+    /// Replaces the records of the selected entities in the target. Writes made while it
+    /// runs are not protected. A pre-restore snapshot of the target is taken first.
+    Restore {
+        /// Snapshot id
+        id: String,
+        /// in_place (default) or new_project
+        #[arg(long, default_value = "in_place")]
+        mode: String,
+        /// Target project ref; required with --mode new_project
+        #[arg(long)]
+        target: Option<String>,
+        /// Entity codes to restore (comma separated); default: all of the snapshot
+        #[arg(long, value_delimiter = ',')]
+        entities: Vec<String>,
+        /// Only check the snapshot against the target and print what would be restored
+        #[arg(long)]
+        dry_run: bool,
+        /// The project ref of the target, typed again; required unless --dry-run
+        #[arg(long)]
+        confirm: Option<String>,
+        /// Wait until the restore has finished; exit 1 if it failed
+        #[arg(long)]
+        wait: bool,
+    },
+    /// Show a restore; --project-ref is the target of the restore
+    RestoreStatus {
+        /// Restore id
+        id: String,
     },
 }
 
