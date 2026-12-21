@@ -337,7 +337,7 @@ impl LanguageAdapter for RustAdapter {
             .with_context(|| format!("Failed to create {}", shared_target.display()))?;
         const CONTAINER_TARGET: &str = "/native-target";
 
-        const RUST_IMAGE: &str = "rust:1.95.0-slim-trixie";
+        const RUST_IMAGE: &str = "rust:1.100.1-slim-trixie";
         // `rustup` searches UPWARD from the container's cwd for a
         // `rust-toolchain(.toml)` file, and `-v {workspace_root}:/workspace`
         // mounts everything from `workspace_root` down — so ANY
