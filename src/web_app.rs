@@ -40,6 +40,9 @@ struct AppSection {
     project_ref: String,
     #[serde(default)]
     domain: String,
+    /// Return addresses of the native apps that share this app's sign-in, e.g. `com.example.app://callback`.
+    #[serde(default)]
+    native_redirect_uris: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -296,7 +299,7 @@ pub fn set_domain(client: &PicusClient, project_ref: Option<&str>, app_code: &st
         .with_context(|| format!("App '{app_code}' is not registered in {project_ref} (see `picusbase domain list`)"))?;
     let previous = app.get("domain").and_then(|v| v.as_str()).map(str::to_string);
     println!("🚀 {} '{app_code}' → {domain}...", if previous.is_some() { "Moving" } else { "Deploying" });
-    let result = client.deploy_app(project_ref, app_code, &domain, None, None)?;
+    let result = client.deploy_app(project_ref, app_code, &domain, None, None, None)?;
     let url = result.get("url").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| format!("http://{domain}/"));
     if wait_until_app_served(&url, app_code) {
         println!("✅ {url}");
@@ -361,10 +364,16 @@ pub fn deploy_app(
     let expected_index = std::fs::read_to_string(output.join("index.html"))
         .with_context(|| format!("{} not found — the build did not produce index.html", output.join("index.html").display()))?;
 
+    let native_uris = manifest.app.native_redirect_uris;
+    // A server without `native_redirect_uris` does not return the key: nothing to compare.
+    let native_uris_changed = existing
+        .as_ref()
+        .and_then(|app| app.get("native_redirect_uris"))
+        .is_some_and(|deployed| *deployed != serde_json::json!(native_uris));
     // A server without `source_checksum` returns none, so nothing is skipped there.
     let fingerprint = fingerprint_dir(&output)?;
     let deployed_fingerprint = existing.as_ref().and_then(|app| app.get("source_checksum")).and_then(|v| v.as_str());
-    if !force && deployed_fingerprint == Some(fingerprint.as_str()) && live_domain.as_deref() == Some(domain.as_str()) {
+    if !force && !native_uris_changed && deployed_fingerprint == Some(fingerprint.as_str()) && live_domain.as_deref() == Some(domain.as_str()) {
         println!("'{code}' is up to date at http://{domain}/: the build output is unchanged since the last deploy (--force redeploys)");
         return Ok(());
     }
@@ -386,7 +395,7 @@ pub fn deploy_app(
     println!("📤 Uploading bundle ({} KB)...", bundle.len() / 1024);
     let checksum = client.upload_app_bundle(&project_ref, &code, bundle)?;
     println!("🚀 Deploying '{code}' to {domain} (project {project_ref})...");
-    let result = client.deploy_app(&project_ref, &code, &domain, Some(&checksum), Some(&fingerprint))?;
+    let result = client.deploy_app(&project_ref, &code, &domain, Some(&checksum), Some(&fingerprint), Some(&native_uris))?;
     let url = result
         .get("url")
         .and_then(|v| v.as_str())
