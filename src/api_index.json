@@ -132,7 +132,7 @@
    "method": "POST",
    "path": "/authz/projects/{ref}/pool-users/invite",
    "summary": "Mời một người vào user pool của project",
-   "description": "Tạo (hoặc dùng lại) người dùng không mật khẩu trong pool gắn với project, gán vai trò và gửi thư mời đặt mật khẩu. Idempotent theo email. Các bước theo thứ tự, bước nào lỗi thì các bước sau không chạy:\n1. Kiểm thân: `email` hợp lệ (chuẩn hoá chữ thường), `full_name` tối đa 200 ký tự, `role_names` tối đa 20 phần tử; sai: **400**. Project chưa gắn pool: **404**.\n2. `role_names`: mỗi tên phải là vai trò của project (`system_roles`); có tên không tồn tại: **400** nêu các tên đó, chưa tạo gì.\n3. Gọi `complete_portal_registration` của auth-service (nhãn `console-api`) với email và `full_name`: người dùng mới không mật khẩu, email đã xác nhận (`created: true`), hoặc người dùng đã có trong pool (`created: false`, không đổi gì). Pool đã đủ `max_users` mà email mới: **403** `POOL_FULL`, chưa gán gì.\n4. Gán các vai trò chưa có cho người dùng (không gán trùng). Người dùng đã có thì giữ các vai trò cũ.\n5. Gửi thư mời qua `send_account_invite` của auth-service: mẫu `template` (mặc định `account_invite`), project gửi là chính project, `redirect_url` (mặc định origin của redirect URI đầu tiên của client OAuth của pool; phải cùng origin với một redirect URI đã đăng ký, nếu không **400** ở bước này và chưa tạo gì), liên kết đặt mật khẩu sống 72 giờ. Chỉ gửi khi người dùng đang ở trạng thái `invited`; người đã `active` hoặc `banned` không nhận thư (`mail: skipped`), vai trò vẫn được gán.\nGửi thư lỗi (SMTP, 429 của auth-service, mẫu thiếu biến) không huỷ các bước trước: người dùng và vai trò được giữ, `mail` là `failed`, gọi `resend_project_pool_invite` để gửi lại.\nGhi kiểm toán `auth.user.invite` (id người gọi, id người dùng, `created`, vai trò, `mail`). Quyền như `assign_project_user_role`: `project-manager`; function ERP đi qua danh tính `console-api/acting`, và function đó tự chịu trách nhiệm về việc ai được mời với vai trò nào.",
+   "description": "Tạo (hoặc dùng lại) người dùng không mật khẩu trong pool gắn với project, gán vai trò và gửi thư mời đặt mật khẩu. Idempotent theo email. Các bước theo thứ tự, bước nào lỗi thì các bước sau không chạy:\n1. Kiểm thân: `email` hợp lệ (chuẩn hoá chữ thường), `full_name` tối đa 200 ký tự, `role_names` tối đa 20 phần tử; sai: **400**. Project chưa gắn pool: **404**.\n2. `role_names`: mỗi tên phải là vai trò của project (`system_roles`); có tên không tồn tại: **400** nêu các tên đó, chưa tạo gì. `mail_project_ref` khác chính project: chỉ superuser hoặc danh tính hành động (`console-api/acting`) được đặt, người khác **403**; project không tồn tại: **400**; chưa tạo gì.\n3. Gọi `complete_portal_registration` của auth-service (nhãn `console-api`) với email và `full_name`: người dùng mới không mật khẩu, email đã xác nhận (`created: true`), hoặc người dùng đã có trong pool (`created: false`, không đổi gì). Pool đã đủ `max_users` mà email mới: **403** `POOL_FULL`, chưa gán gì.\n4. Gán các vai trò chưa có cho người dùng (không gán trùng). Người dùng đã có thì giữ các vai trò cũ.\n5. Gửi thư mời qua `send_account_invite` của auth-service: mẫu `template` (mặc định `account_invite`), cấu hình thư và mẫu lấy ở project `mail_project_ref` (mặc định chính project; chưa cấu hình thì dùng của nền tảng), `redirect_url` (mặc định origin của redirect URI đầu tiên của client OAuth của pool; phải cùng origin với một redirect URI đã đăng ký, nếu không **400** ở bước này và chưa tạo gì), liên kết đặt mật khẩu sống 72 giờ. Chỉ gửi khi người dùng đang ở trạng thái `invited`; người đã `active` hoặc `banned` không nhận thư (`mail: skipped`), vai trò vẫn được gán.\nGửi thư lỗi (SMTP, 429 của auth-service, mẫu thiếu biến) không huỷ các bước trước: người dùng và vai trò được giữ, `mail` là `failed`, gọi `resend_project_pool_invite` để gửi lại.\nGhi kiểm toán `auth.user.invite` (id người gọi, id người dùng, `created`, vai trò, `mail`). Quyền như `assign_project_user_role`: `project-manager`; function ERP đi qua danh tính `console-api/acting`, và function đó tự chịu trách nhiệm về việc ai được mời với vai trò nào; function ERP đặt `mail_project_ref` là project nguồn của app, nơi có mẫu `staff_invite`.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -178,6 +178,10 @@
         "template": {
          "type": "string",
          "description": "Mã mẫu thư; mặc định `account_invite`."
+        },
+        "mail_project_ref": {
+         "type": "string",
+         "description": "Project cấp cấu hình thư và mẫu thư; mặc định chính project. Khác chính project thì chỉ superuser hoặc danh tính `console-api/acting` được đặt."
         }
        },
        "required": [
@@ -189,9 +193,9 @@
    },
    "responses": {
     "201": "Đã tạo hoặc dùng lại người dùng; `mail` cho biết thư mời.",
-    "400": "Email hoặc thân không hợp lệ, có tên vai trò không tồn tại, hoặc `redirect_url` không thuộc origin của pool.",
+    "400": "Email hoặc thân không hợp lệ, có tên vai trò không tồn tại, `redirect_url` không thuộc origin của pool, hoặc `mail_project_ref` không phải project nào.",
     "401": "Thiếu thông tin xác thực.",
-    "403": "Không phải `project-manager`, hoặc `POOL_FULL` (pool đã đủ `max_users`, email mới).",
+    "403": "Không phải `project-manager`, `POOL_FULL` (pool đã đủ `max_users`, email mới), hoặc đặt `mail_project_ref` khác chính project mà không phải superuser hay danh tính hành động.",
     "404": "Project chưa gắn pool.",
     "502": "auth-service lỗi ở bước tạo người dùng."
    }
@@ -242,7 +246,7 @@
    "method": "POST",
    "path": "/authz/projects/{ref}/pool-users/{user_id}/resend-invite",
    "summary": "Gửi lại thư mời cho người chưa đặt mật khẩu",
-   "description": "Chỉ cho người ở trạng thái `invited` (chưa đăng nhập và chưa có mật khẩu; xem `list_project_pool_users`): người dùng đã `active` hoặc `banned` nhận **409** `ALREADY_ACTIVE`. Người dùng phải thuộc pool của project và chưa xoá, nếu không **404**. Cách lần gửi mời trước (token `invite` gần nhất của người đó) tối thiểu 60 giây, nếu không **429**; auth-service còn giới hạn 5 thư mời mỗi giờ cho một người.\nGọi `send_account_invite` của auth-service như `invite_project_pool_user` (mẫu và `redirect_url` mặc định như ở đó; liên kết cũ chưa dùng bị huỷ, liên kết mới sống 72 giờ). Thân tuỳ chọn.\nQuyền `project-manager`; kiểm toán do auth-service (`auth.password_link.invite`).",
+   "description": "Chỉ cho người ở trạng thái `invited` (chưa đăng nhập và chưa có mật khẩu; xem `list_project_pool_users`): người dùng đã `active` hoặc `banned` nhận **409** `ALREADY_ACTIVE`. Người dùng phải thuộc pool của project và chưa xoá, nếu không **404**. Cách lần gửi mời trước (token `invite` gần nhất của người đó) tối thiểu 60 giây, nếu không **429**; auth-service còn giới hạn 5 thư mời mỗi giờ cho một người.\nGọi `send_account_invite` của auth-service như `invite_project_pool_user` (mẫu và `redirect_url` mặc định như ở đó; liên kết cũ chưa dùng bị huỷ, liên kết mới sống 72 giờ). Thân tuỳ chọn. `mail_project_ref` theo luật của `invite_project_pool_user` (khác chính project: chỉ superuser hoặc danh tính hành động, người khác **403**; project không tồn tại: **400**) và được kiểm trước trạng thái người dùng.\nQuyền `project-manager`; kiểm toán do auth-service (`auth.password_link.invite`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -281,6 +285,10 @@
         },
         "template": {
          "type": "string"
+        },
+        "mail_project_ref": {
+         "type": "string",
+         "description": "Như ở `invite_project_pool_user`."
         }
        }
       }
@@ -289,8 +297,8 @@
    },
    "responses": {
     "202": "`{ message: \"sent\" }`; thư đã được giao cho máy chủ thư.",
-    "400": "`redirect_url` không thuộc origin của pool, hoặc mẫu thiếu biến.",
-    "403": "Không phải `project-manager`.",
+    "400": "`redirect_url` không thuộc origin của pool, mẫu thiếu biến, hoặc `mail_project_ref` không phải project nào.",
+    "403": "Không phải `project-manager`, hoặc đặt `mail_project_ref` khác chính project mà không phải superuser hay danh tính hành động.",
     "404": "Người dùng không thuộc pool của project, hoặc project chưa gắn pool.",
     "409": "`ALREADY_ACTIVE`: người dùng đã đặt mật khẩu hoặc đã đăng nhập, hoặc đang bị cấm.",
     "429": "Mời lần trước cách chưa đủ 60 giây, hoặc quá 5 thư mời mỗi giờ.",
@@ -3040,7 +3048,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/apps",
    "summary": "Liệt kê app của project",
-   "description": "Trả `[{app_code, app_name, domain, description, ui_framework, source_checksum}]`; `source_checksum` là dấu vân tay của lần `deploy_app` gần nhất (xem `deploy_app`), `null` khi chưa triển khai hoặc lần đó không gửi. Quyền: `project-user` (thành viên project, hoặc người có vai trò gán ở project); ẩn danh nhận 401. `ui_framework` thiếu thì hiện `dioxus` (di sản).",
+   "description": "Trả `[{app_code, app_name, domain, description, ui_framework, source_checksum, native_redirect_uris}]`; `source_checksum` là dấu vân tay của lần `deploy_app` gần nhất (xem `deploy_app`), `null` khi chưa triển khai hoặc lần đó không gửi; `native_redirect_uris` là danh sách app đã khai ở `deploy_app`, `[]` khi chưa khai. Quyền: `project-user` (thành viên project, hoặc người có vai trò gán ở project); ẩn danh nhận 401. `ui_framework` thiếu thì hiện `dioxus` (di sản).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3280,7 +3288,7 @@
    "method": "DELETE",
    "path": "/platform/projects/{ref}/apps/{code}/deploy",
    "summary": "Gỡ triển khai app",
-   "description": "Chỉ superuser. Xoá Ingress, Service, Deployment của app (thiếu thì bỏ qua), gỡ redirect URI OAuth của domain hiện tại, đặt `app_configs.domain`, `deployed_at` và `source_checksum` về NULL, ghi sự kiện kiểm toán.",
+   "description": "Chỉ superuser. Xoá Ingress, Service, Deployment của app (thiếu thì bỏ qua), gỡ redirect URI OAuth của domain hiện tại và các `native_redirect_uris` của app mà không app đang triển khai nào khác của project khai, đặt `app_configs.domain`, `deployed_at` và `source_checksum` về NULL, ghi sự kiện kiểm toán. `native_redirect_uris` đã khai được giữ, nên triển khai lại chỉ với `domain` sẽ đăng ký lại (xem `deploy_app`).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3319,7 +3327,7 @@
    "method": "POST",
    "path": "/platform/projects/{ref}/apps/{code}/deploy",
    "summary": "Triển khai app lên domain (tạo Deployment/Service/Ingress)",
-   "description": "Chỉ superuser nền tảng. Bắt buộc app đã đăng ký (`define_app`) và đã có bundle (`upload_app_bundle`). `domain` là hostname đầy đủ (RFC 1123, chữ thường, không scheme). `bundle_checksum` tuỳ chọn: thiếu thì dùng bản upload mới nhất, có thì phải trùng bản mới nhất.\n`source_checksum` tuỳ chọn: dấu vân tay do người gọi tính từ kết quả build (SHA-256 viết thường, 64 ký tự hex), lưu cùng lần triển khai để lần sau biết có cần triển khai lại. Thiếu thì lưu NULL, không giữ giá trị cũ vì không còn khẳng định được bản đang chạy.\nThực hiện: đảm bảo client OAuth riêng của project (hoặc client hệ thống cho app nhân sự nội bộ) và đăng ký redirect URI `http://<domain>/callback` + `https://<domain>/callback`; chiếm lại domain từ Ingress cũ; áp dụng Deployment chạy `app-host`\n(env `PICUSBASE_STATIC_BUNDLE_URL`, `PICUSBASE_PINNED_PROJECT_REF`, `PICUSBASE_PINNED_APP_CODE`, `CONSOLE_API_URL`, `AUTH_API_URL`, `REALTIME_URL`, `FUNCTIONS_URL`...), Service và Ingress qua kube-manager; cập nhật `app_configs.domain`/`deployed_at`/`source_checksum`; gỡ redirect URI của domain cũ nếu đổi domain; ghi sự kiện kiểm toán.\n`APP_PUBLIC_CONSOLE_URL` phải được cấu hình trên console-api.",
+   "description": "Chỉ superuser nền tảng. Bắt buộc app đã đăng ký (`define_app`) và đã có bundle (`upload_app_bundle`). `domain` là hostname đầy đủ (RFC 1123, chữ thường, không scheme). `bundle_checksum` tuỳ chọn: thiếu thì dùng bản upload mới nhất, có thì phải trùng bản mới nhất.\n`source_checksum` tuỳ chọn: dấu vân tay do người gọi tính từ kết quả build (SHA-256 viết thường, 64 ký tự hex), lưu cùng lần triển khai để lần sau biết có cần triển khai lại. Thiếu thì lưu NULL, không giữ giá trị cũ vì không còn khẳng định được bản đang chạy.\n`native_redirect_uris` tuỳ chọn: địa chỉ mà app di động nhận kết quả đăng nhập khi dùng chung client OAuth với app này, ví dụ `vn.picus.erp://callback`. Gửi thì thay hẳn danh sách đã lưu của app (`[]` là bỏ hết); thiếu thì giữ nguyên, nên lời gọi chỉ có `domain` không làm mất địa chỉ. Tối đa 5 địa chỉ, mỗi địa chỉ là scheme riêng viết thường dạng tên miền đảo ngược (có ít nhất một dấu chấm, RFC 8252 mục 8.4) rồi tới đường dẫn; `http`, `https`, query và fragment bị từ chối.\nMọi app của project dùng chung một client: một địa chỉ chỉ bị gỡ khỏi client khi không còn app đang triển khai nào của project khai nó. Địa chỉ này không bao giờ vào client hệ thống (client đăng nhập tài khoản nền tảng), vì mọi app trên điện thoại đều tự khai nhận được một scheme riêng: app nhân sự nội bộ (`backoffice_app`, `ops`, `platform`) gửi danh sách không rỗng thì bị từ chối.\nThực hiện: đảm bảo client OAuth riêng của project (hoặc client hệ thống cho app nhân sự nội bộ) và đăng ký redirect URI `http://<domain>/callback` + `https://<domain>/callback` cùng `native_redirect_uris`; chiếm lại domain từ Ingress cũ; áp dụng Deployment chạy `app-host`\n(env `PICUSBASE_STATIC_BUNDLE_URL`, `PICUSBASE_PINNED_PROJECT_REF`, `PICUSBASE_PINNED_APP_CODE`, `CONSOLE_API_URL`, `AUTH_API_URL`, `REALTIME_URL`, `FUNCTIONS_URL`...), Service và Ingress qua kube-manager; cập nhật `app_configs.domain`/`deployed_at`/`source_checksum`/`native_redirect_uris`; gỡ redirect URI của domain cũ nếu đổi domain, và địa chỉ app di động không còn app nào khai; ghi sự kiện kiểm toán.\n`APP_PUBLIC_CONSOLE_URL` phải được cấu hình trên console-api.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -3363,6 +3371,16 @@
         "source_checksum": {
          "type": "string",
          "description": "Dấu vân tay của kết quả build, 64 ký tự hex thường; máy chủ lưu nguyên văn, không tự tính."
+        },
+        "native_redirect_uris": {
+         "type": "array",
+         "maxItems": 5,
+         "items": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[a-z][a-z0-9+-]*(\\.[a-z0-9+-]+)+:/[A-Za-z0-9/._~-]*$"
+         },
+         "description": "Địa chỉ quay về sau đăng nhập của app di động; thiếu thì giữ danh sách đã lưu."
         }
        },
        "required": [
@@ -3379,8 +3397,8 @@
     "200": "Đã triển khai.",
     "403": "Không phải superuser.",
     "404": "App chưa đăng ký.",
-    "422": "Domain sai, chưa có bundle, `bundle_checksum` không phải bản mới nhất hoặc `source_checksum` không phải 64 ký tự hex thường.",
-    "500": "Thiếu `APP_PUBLIC_CONSOLE_URL` hoặc lỗi DB.",
+    "422": "Domain sai, chưa có bundle, `bundle_checksum` không phải bản mới nhất, `source_checksum` không phải 64 ký tự hex thường, `native_redirect_uris` sai dạng hoặc quá 5 địa chỉ, hoặc danh sách không rỗng cho app nhân sự nội bộ.",
+    "500": "Thiếu `APP_PUBLIC_CONSOLE_URL`, lỗi DB, hoặc không đăng ký được `native_redirect_uris` (ví dụ project không có user pool riêng).",
     "502": "kube-manager lỗi."
    }
   },
@@ -3389,9 +3407,9 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/auth-config",
    "summary": "Cấu hình OAuth của project (user pool, client)",
-   "description": "Trả `user_pool_id` và `client_id` của client OAuth cũ nhất thuộc user pool của project. Không trả `client_secret`: ứng dụng đăng nhập là client công khai. Chỉ owner/admin (hoặc superuser). Dùng để dựng màn hình đăng nhập của app.",
+   "description": "Trả `user_pool_id` và `client_id` của client OAuth cũ nhất thuộc user pool của project. Không trả `client_secret`: ứng dụng đăng nhập là client công khai. Chỉ owner/admin (hoặc superuser). Dùng để dựng màn hình đăng nhập của app.\nFunction ERP `provision_tenant` đọc `user_pool_id` của tenant qua danh tính `console-api/acting` để đặt hồ sơ pool; quyền kiểm như với Bearer, theo người được hành động thay.",
    "status": "implemented",
-   "auth": "bearer",
+   "auth": "bearer-or-internal",
    "permissions": [
     "project-manager"
    ],
@@ -3909,6 +3927,45 @@
     "404": "Không có function.",
     "422": "Giá trị ngoài khoảng.",
     "502": "Không gọi được compute-control-plane."
+   }
+  },
+  {
+   "operationId": "list_project_openapi_fragments",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/compute/openapi/fragments",
+   "summary": "Liệt kê mảnh OpenAPI của function trong project",
+   "description": "Đọc định nghĩa function (OpenAPI fragment, gồm `x-picus-required-permissions`, `x-picus-auth-mode`, `x-picus-mcp`) của project, để máy chủ MCP của tenant dựng danh sách công cụ. Hiện chỉ compute-control-plane đọc được fragment (`list_openapi_fragments`, token nội bộ mở mọi project); đây là đường đọc có kiểm quyền theo project.\n\nQuyền: `project-user`, tức thành viên project, hoặc người dùng của user pool của project có ít nhất một vai trò gán ở project (vai trò nào cũng được), hoặc superuser; project `system` chỉ superuser. Người gọi điển hình là máy chủ MCP của tenant, hành động bằng token console-api lấy từ `exchange_token` của chính người dùng đang kết nối; token của project khác bị 403. Nhờ đó `tools/list` lọc theo quyền của từng người, không bằng quyền của gateway. Token đổi từ phiên MCP (kế hoạch 07, C3) mang `ref`, `pool_id` và `sub` của người dùng và qua được `project-user` như phiên đăng nhập thường (suy ra từ mã).\n\nXử lý: sau khi kiểm quyền, console-api gọi `list_openapi_fragments` và `list_compute_functions` của compute-control-plane với `X-Project-Ref = {ref}` và token nội bộ nhãn `compute-control-plane` của chính nó (token của người gọi không được chuyển). Chỉ giữ fragment có `function_key` trùng `function_key` của một function đang đăng ký trong project (nối với danh sách function), để function đã xoá không còn công cụ MCP: control plane không xoá fragment khi xoá function (kế hoạch 07, K3.5b). Mã chỉ đòi function còn đăng ký, không đòi phiên bản `active_version`. Mỗi phần tử còn lại chuyển thành `{function_key, domain, fragment}`: `function_key` lấy từ `function_id` của control plane, bỏ `id`. Thứ tự theo `function_key` như control plane. `fragment` chuyển nguyên, giữ chữ `${PROJECT_REF}`; bên nhận (gateway) tự thay bằng `{ref}`. Tham số `domain` (tuỳ chọn) được chuyển sang control plane để lọc.\n\nTenant tạo từ `provision_tenant` hiện không có fragment (`provision_tenant` không chép; kế hoạch 07, C5): phản hồi là `[]` cho tới khi app picus-erp chép fragment khi dựng tenant và khi \"Cập nhật ERP\". Việc chép nằm ngoài đặc tả này (đi qua `upsert_project_openapi_fragment`, cần `project-manager`).",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-user"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "domain",
+     "in": "query",
+     "required": false,
+     "description": "Chỉ trả fragment của domain này.",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Mảng fragment của các function đang đăng ký trong project, theo `function_key`; `[]` khi project chưa có fragment.",
+    "401": "Không có Bearer hợp lệ (và không có cặp token nội bộ hợp lệ).",
+    "403": "Người gọi không thuộc project (không phải thành viên, không có vai trò gán ở project), hoặc token của project khác, hoặc `system` mà không phải superuser.",
+    "502": "Không gọi được compute-control-plane, hoặc nó trả mã khác 2xx (mọi lỗi của control plane gộp thành 502)."
    }
   },
   {
@@ -5949,7 +6006,7 @@
    "method": "GET",
    "path": "/platform/projects/{ref}/logs",
    "summary": "Truy vấn log của project",
-   "description": "Đọc `system_logs` của project (do compute-dispatcher ghi sau mỗi lần function chạy khi đặt `PICUSBASE_RUNLOG_URL`, và do Vector đổ vào nơi Vector chạy) với lọc theo `resource_id`, `function_id` (UUID được đổi sang khoá function), `service_id`, `level`, `search`, `source` (`http` | `job`), `error_class`, `attempt_count`; phân trang `limit`/`offset`; `order`.\nQuyền: thành viên project (superuser với `system`).",
+   "description": "Đọc `system_logs` của project (do compute-dispatcher ghi sau mỗi lần function chạy khi đặt `PICUSBASE_RUNLOG_URL`, và do Vector đổ vào nơi Vector chạy) với lọc theo `resource_id`, `function_id` (UUID được đổi sang khoá function), `service_id`, `level`, `search`, `source` (`http` | `job` | `mcp`), `error_class`, `attempt_count`; phân trang `limit`/`offset`; `order`.\nQuyền: thành viên project (superuser với `system`).\n\n`source=mcp` trả các dòng có `service_id = 'mcp-gateway'`: mcp-gateway ghi chúng vào `system_logs` qua `ingest_vector_logs` (token nhãn `console-api/ingest`), mỗi dòng là một lần gọi công cụ MCP của tenant, và trường `source` của dòng trả về là `mcp`. Giá trị `source` khác `http`, `job`, `mcp` bị bỏ qua: không lọc, không lỗi (suy ra từ mã).",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -6009,6 +6066,7 @@
      "name": "source",
      "in": "query",
      "required": false,
+     "description": "`http`, `job`, `mcp` (dòng do mcp-gateway ghi).",
      "schema": {
       "type": "string"
      }
@@ -6325,6 +6383,82 @@
    }
   },
   {
+   "operationId": "get_project_mcp_settings",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/mcp-settings",
+   "summary": "Đọc cài đặt kết nối agent AI (MCP) của project",
+   "description": "Trả `{allowed_roles}`: các vai trò của project được kết nối agent AI qua MCP (kế hoạch 07, Q6, quyết định D5). Chưa đặt thì trả mặc định `{\"allowed_roles\": [\"owner\"]}` (200, không phải 404); mặc định này không kiểm vai trò `owner` có tồn tại hay không.\n\nQuyền: `project-user` (thành viên project, hoặc người có ít nhất một vai trò gán ở project, hoặc superuser; `system` chỉ superuser), để trang cài đặt của app (Backoffice của tenant) đọc được bằng phiên của chính người dùng tenant. Danh sách vai trò không phải bí mật.\n\nauth-service đọc thẳng bảng cài đặt qua DB system khi authorize và khi refresh (D5, đặc tả auth `behavior.md`), không qua thao tác này. Bảng và cột nêu ở `set_project_mcp_settings`.",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-user"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Cài đặt hiện hành, hoặc mặc định.",
+    "401": "Thiếu hoặc sai token.",
+    "403": "Người gọi không thuộc project, hoặc `system` mà không phải superuser.",
+    "404": "Project không tồn tại."
+   }
+  },
+  {
+   "operationId": "set_project_mcp_settings",
+   "method": "PUT",
+   "path": "/platform/projects/{ref}/mcp-settings",
+   "summary": "Đặt cài đặt kết nối agent AI (MCP) của project",
+   "description": "Thay toàn bộ `allowed_roles`: các vai trò của project được kết nối agent AI qua MCP (kế hoạch 07, Q6, quyết định D5). auth-service kiểm cài đặt này lúc authorize và lúc refresh token MCP; thu hẹp danh sách có hiệu lực ở lần refresh kế tiếp (đặc tả auth quy định chi tiết).\n\nQuyền: `project-manager` (owner hoặc admin của tổ chức sở hữu project, hoặc superuser), cùng quy ước với vai trò, quyền và cấu hình thư của project. Người dùng pool có vai trò `owner` của tenant không phải `project-manager`: Backoffice của tenant (ERP) đổi cài đặt bằng function đứng thay người dùng với danh tính `console-api/acting` (như `project_roles_ops`), qua kiểm quyền thật của người được thay.\n\nKiểm tham số (sau xác thực và quyền): `allowed_roles` là mảng chuỗi (có thể rỗng, nghĩa là không ai được kết nối); mỗi phần tử phải là tên một vai trò đang có trong `system_roles` của project, khác thì 400 và thân nêu các tên không tồn tại; phần tử trùng được gộp. Không đặt được cài đặt cho project `system` (400).\n\nLưu: một hàng theo project (bảng `system_project_mcp_settings(project_ref, project_id, allowed_roles JSON, updated_by, updated_at)`, `project_id` để một ref dùng lại không thừa hưởng cài đặt, như chính sách snapshot); xoá project xoá luôn hàng. Xoá một vai trò (`delete_project_role`) không tự gỡ nó khỏi danh sách; vai trò không còn tồn tại thì không khớp ai. Cần xác minh: có nên `delete_project_role` từ chối khi vai trò còn trong danh sách.\n\nĐọc lại bằng `get_project_mcp_settings`. Thao tác này không thu hồi kết nối đang có: thu hồi là việc của auth-service ở lần refresh.",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-manager"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project, ví dụ `p_ab12cd34`.",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": {
+    "required": true,
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "../../components/schemas/ProjectMcpSettings.yaml"
+      },
+      "example": {
+       "allowed_roles": [
+        "owner",
+        "sales-manager"
+       ]
+      }
+     }
+    }
+   },
+   "responses": {
+    "200": "Cài đặt đã lưu (cùng dạng `get_project_mcp_settings`, sau khi gộp phần tử trùng).",
+    "400": "Thân không phải `{allowed_roles: string[]}`, có vai trò không tồn tại trong project, hoặc ref là `system`.",
+    "401": "Thiếu hoặc sai token.",
+    "403": "Không phải project-manager.",
+    "404": "Project không tồn tại."
+   }
+  },
+  {
    "operationId": "list_project_members",
    "method": "GET",
    "path": "/platform/projects/{ref}/members",
@@ -6351,6 +6485,36 @@
     "200": "Danh sách `{id, label}` sắp theo nhãn.",
     "401": "Cần đăng nhập.",
     "403": "Người gọi không thuộc project.",
+    "500": "Lỗi máy chủ nội bộ."
+   }
+  },
+  {
+   "operationId": "get_my_project_permissions",
+   "method": "GET",
+   "path": "/platform/projects/{ref}/my-permissions",
+   "summary": "Khoá quyền của người gọi ở project",
+   "description": "Trả mảng các `permission_key` mà người gọi có ở project qua vai trò được gán (`system_user_role_assignments` nối `system_role_permissions`), không trùng, theo thứ tự chữ cái. Khoá trả đúng như lưu, không suy rộng: cả dạng `entities:{ref}:{code}:{action}` lẫn dạng `builder:{ref}:entity:{code}:{action}` (khoá do `permissions.yaml` đã publish sinh ra, `sync_builder_permissions`). Dispatcher coi `builder:{ref}:entity:{code}:{action}` thoả yêu cầu `entities:{ref}:{code}:{action}` (picusbase-compute, `has_permission`); bên dùng áp cùng phép ánh xạ đó, thao tác này không làm hộ.\n\nMục đích: máy chủ MCP của tenant lọc `tools/list` theo quyền của người dùng đang kết nối (kế hoạch 07, D6): một function hiện nếu một trong các khoá `x-picus-required-permissions` của nó (sau khi thay `${PROJECT_REF}`) nằm trong kết quả, cùng luật \"một trong\" của dispatcher. Chỉ phục vụ lọc danh sách; quyền thật vẫn do dispatcher chặn ở lần gọi.\n\nQuyền: `project-user` (thành viên project, người dùng pool của project có ít nhất một vai trò gán, hoặc superuser; `system` chỉ superuser). Người dùng pool không có vai trò nào và không phải thành viên: 403 như các thao tác `project-user` khác, không phải `[]`; `[]` dành cho người thuộc project nhưng vai trò không mang khoá nào. Gateway coi 403 này là tập khoá rỗng. Thành viên tổ chức (owner/admin) và superuser không có vai trò gán nhận `[]`: dispatcher cũng không miễn quyền cho họ (theo mã `has_permission` của dispatcher ở `staging`; chưa chạy thử). Chỉ trả khoá của chính người gọi; không có tham số chọn người dùng khác.\n\nNgười gọi điển hình: token console-api của người dùng pool, kể cả token nhận từ `exchange_token` đổi từ token MCP (kế hoạch 07, C3): console-api kiểm chữ ký, `principal_type` `human`, `jti` và `sub` của Bearer, không đọc `sid` hay `scope` (suy ra từ mã).",
+   "status": "implemented",
+   "auth": "bearer-or-internal",
+   "permissions": [
+    "project-user"
+   ],
+   "parameters": [
+    {
+     "name": "ref",
+     "in": "path",
+     "required": true,
+     "description": "Mã project, ví dụ `p_ab12cd34`; `system` là project đặc biệt của nền tảng (chỉ superuser).",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": "Mảng khoá quyền của người gọi; `[]` khi vai trò của người đó không mang khoá nào.",
+    "401": "Thiếu hoặc sai token.",
+    "403": "Người gọi không thuộc project (không phải thành viên, không có vai trò gán ở project), hoặc token của project khác, hoặc `system` mà không phải superuser.",
     "500": "Lỗi máy chủ nội bộ."
    }
   },
@@ -8167,7 +8331,7 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/config/ui",
    "summary": "Đặt giao diện trang đăng nhập hosted của pool",
-   "description": "Ghi `ui` cho **mọi** client OAuth của pool (mỗi pool project hiện có một client): cột `ui` JSON của `auth_oauth_clients`, cột thêm lúc chạy bằng `ALTER TABLE … ADD COLUMN ui JSON NULL` khi dùng lần đầu. auth-service đọc `ui` để dựng trang đăng nhập, nhập mã, đặt mật khẩu và các trang lỗi (xem `show_login_page`) và thư mã đăng nhập (`{{app_name}}`).\nThân là một đối tượng, mọi khoá tuỳ chọn; thao tác **thay** toàn bộ `ui` (khoá vắng thì bỏ):\n- `app_name`: chuỗi 1 đến 60 ký tự.\n- `logo_url`: địa chỉ `https` hợp lệ, tối đa 500 ký tự.\n- `accent`: `#rrggbb` (chữ hoa hoặc thường, lưu chữ thường).\n- `lang`: `vi` hoặc `en`.\nThân `null` hoặc `{}` xoá `ui` (trang về như cũ). Khoá lạ, giá trị sai kiểu hoặc ngoài giới hạn: **400**, không ghi gì. Có hiệu lực ngay với trang hosted. `list_pool_oauth_clients` trả lại giá trị đã đặt.\nQuyền: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser.",
+   "description": "Ghi `ui` cho **mọi** client OAuth của pool (mỗi pool project hiện có một client): cột `ui` JSON của `auth_oauth_clients`, cột thêm lúc chạy bằng `ALTER TABLE … ADD COLUMN ui JSON NULL` khi dùng lần đầu. auth-service đọc `ui` để dựng trang đăng nhập, nhập mã, đặt mật khẩu và các trang lỗi (xem `show_login_page`) và thư mã đăng nhập (`{{app_name}}`).\nThân là một đối tượng, mọi khoá tuỳ chọn; thao tác **thay** toàn bộ `ui` (khoá vắng thì bỏ):\n- `app_name`: chuỗi 1 đến 60 ký tự.\n- `logo_url`: địa chỉ `https` hợp lệ, tối đa 500 ký tự.\n- `accent`: `#rrggbb` (chữ hoa hoặc thường, lưu chữ thường).\n- `lang`: `vi` hoặc `en`.\n- `background_url`: địa chỉ `https` hợp lệ, tối đa 500 ký tự (ảnh nền phía sau thẻ đăng nhập).\n- `tagline`: chuỗi 1 đến 120 ký tự (một dòng dưới tên ứng dụng).\nThân `null` hoặc `{}` xoá `ui` (trang về như cũ). Khoá lạ, giá trị sai kiểu hoặc ngoài giới hạn: **400**, không ghi gì. Có hiệu lực ngay với trang hosted. `list_pool_oauth_clients` trả lại giá trị đã đặt.\nQuyền: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -8213,6 +8377,15 @@
           "vi",
           "en"
          ]
+        },
+        "background_url": {
+         "type": "string",
+         "maxLength": 500
+        },
+        "tagline": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 120
         }
        }
       }
@@ -8221,7 +8394,7 @@
    },
    "responses": {
     "200": "`{ ui }` đã lưu (`null` khi đã xoá).",
-    "400": "Khoá lạ, `logo_url` không phải `https`, `accent` không phải `#rrggbb`, `lang` ngoài `vi`/`en`, hoặc quá giới hạn độ dài.",
+    "400": "Khoá lạ, `logo_url` không phải `https`, `accent` không phải `#rrggbb`, `lang` ngoài `vi`/`en`, `background_url` không phải `https`, hoặc quá giới hạn độ dài.",
     "403": "Không đủ quyền với pool.",
     "404": "Pool không tồn tại hoặc chưa có client OAuth."
    }
@@ -8262,7 +8435,7 @@
    "method": "GET",
    "path": "/pool-admin/pools/{pool_id}/login-methods",
    "summary": "Xem các phương thức đăng nhập và hồ sơ của pool",
-   "description": "Chuyển yêu cầu tới `get_pool_login_methods` của auth-service (xem `set_pool_login_methods` ở dịch vụ auth) và trả `login_methods`, cờ `allow_email_signup`, hồ sơ của pool (`max_users`, `signup_per_hour`, `allow_self_delete`, `access_ttl_seconds`, `refresh_ttl_days`) và `user_count` (số người dùng tính vào trần: chưa xoá và không bị cấm). Pool chưa từng đặt trả `[\"password\"]`, `false`, `null`, 300, `true`, `null`, `null`.\nQuyền như các thao tác cấu hình pool khác: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser.",
+   "description": "Chuyển yêu cầu tới `get_pool_login_methods` của auth-service (xem `set_pool_login_methods` ở dịch vụ auth) và trả `login_methods`, cờ `allow_email_signup`, hồ sơ của pool (`max_users`, `signup_per_hour`, `allow_self_delete`, `access_ttl_seconds`, `refresh_ttl_days`, `mail_project_ref`) và `user_count` (số người dùng tính vào trần: chưa xoá và không bị cấm). Pool chưa từng đặt trả `[\"password\"]`, `false`, `null`, 300, `true`, `null`, `null`.\nQuyền như các thao tác cấu hình pool khác: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
@@ -8281,7 +8454,7 @@
    ],
    "requestBody": null,
    "responses": {
-    "200": "`{ login_methods, allow_email_signup, max_users, signup_per_hour, allow_self_delete, access_ttl_seconds, refresh_ttl_days, user_count }`; `login_methods` có giá trị trong `password`, `email_otp`, `email_magic_link`, `google`.",
+    "200": "`{ login_methods, allow_email_signup, max_users, signup_per_hour, allow_self_delete, access_ttl_seconds, refresh_ttl_days, mail_project_ref, user_count }`; `login_methods` có giá trị trong `password`, `email_otp`, `email_magic_link`, `google`.",
     "403": "Không đủ quyền với pool.",
     "404": "Pool không tồn tại."
    }
@@ -8291,13 +8464,19 @@
    "method": "PUT",
    "path": "/pool-admin/pools/{pool_id}/login-methods",
    "summary": "Đặt các phương thức đăng nhập và hồ sơ của pool",
-   "description": "Thay toàn bộ danh sách `login_methods` của pool: tập con không rỗng của `password`, `email_otp`, `email_magic_link`, `google`, không trùng, và đặt cờ `allow_email_signup` (cho phép email chưa có tài khoản tự đăng ký bằng mã hoặc liên kết, mặc định `false`, thiếu thì giữ giá trị đang lưu). Thân còn nhận hồ sơ của pool, đều tuỳ chọn và thiếu thì giữ giá trị đang lưu: `max_users` (≥ 1 hoặc `null`), `signup_per_hour` (0 đến 10000, mặc định 300), `allow_self_delete` (mặc định `true`), `access_ttl_seconds` (60 đến 3600 hoặc `null` = 900), `refresh_ttl_days` (1 đến 90 hoặc `null` = 30); ý nghĩa ở `set_pool_login_methods` của auth-service. Sau khi kiểm quyền, console-api **chuyển yêu cầu** tới `set_pool_login_methods` của auth-service bằng thông tin xác thực nội bộ (như `update_pool_provider`) và trả nguyên phản hồi; mọi kiểm tra nội dung (giá trị lạ, `google`, cờ bật cần phương thức email, cờ không bật cho pool của Console) do auth-service làm và trả **400**. Có hiệu lực ngay với trang đăng nhập hosted của mọi client của pool.\nQuyền: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser.\nPhương thức email chỉ hoạt động khi auth-service đã cấu hình SMTP; console-api không biết điều đó, nên Console chỉ nhắc người dùng. `google` chỉ được thêm khi `auth_identity_providers` có dòng `google` đang bật của pool (xem `update_pool_provider`), nếu không **400**.",
+   "description": "Thay toàn bộ danh sách `login_methods` của pool: tập con không rỗng của `password`, `email_otp`, `email_magic_link`, `google`, không trùng, và đặt cờ `allow_email_signup` (cho phép email chưa có tài khoản tự đăng ký bằng mã hoặc liên kết, mặc định `false`, thiếu thì giữ giá trị đang lưu). Thân còn nhận hồ sơ của pool, đều tuỳ chọn và thiếu thì giữ giá trị đang lưu: `max_users` (≥ 1 hoặc `null`), `signup_per_hour` (0 đến 10000, mặc định 300), `allow_self_delete` (mặc định `true`), `access_ttl_seconds` (60 đến 3600 hoặc `null` = 900), `refresh_ttl_days` (1 đến 90 hoặc `null` = 30); ý nghĩa ở `set_pool_login_methods` của auth-service. Sau khi kiểm quyền, console-api **chuyển yêu cầu** tới `set_pool_login_methods` của auth-service bằng thông tin xác thực nội bộ (như `update_pool_provider`) và trả nguyên phản hồi; mọi kiểm tra nội dung (giá trị lạ, `google`, cờ bật cần phương thức email, cờ không bật cho pool của Console) do auth-service làm và trả **400**. Có hiệu lực ngay với trang đăng nhập hosted của mọi client của pool.\nQuyền: superuser, hoặc `owner`/`admin` của tổ chức sở hữu pool; pool toàn cục chỉ superuser. Riêng `mail_project_ref` (project cho pool mượn cấu hình và mẫu thư, xem `set_pool_login_methods`) chỉ superuser hoặc thông tin xác thực nội bộ đặt được; chủ tổ chức gửi trường này (kể cả `null`) nhận **403** và không ghi gì, vì trường cho pool dùng máy chủ thư của project khác.\nPhương thức email chỉ hoạt động khi auth-service đã cấu hình SMTP; console-api không biết điều đó, nên Console chỉ nhắc người dùng. `google` chỉ được thêm khi `auth_identity_providers` có dòng `google` đang bật của pool (xem `update_pool_provider`), nếu không **400**.",
    "status": "implemented",
    "auth": "bearer-or-internal",
    "permissions": [
     "org-admin"
    ],
    "parameters": [
+    {
+     "name": "update_pool_login_methods_mail_project_ref_needs_superuser",
+     "given": "Chủ tổ chức của pool",
+     "when": "Gọi với login_methods hợp lệ và mail_project_ref \"p_picus_erp\"",
+     "then": "403, hồ sơ của pool không đổi"
+    },
     {
      "name": "pool_id",
      "in": "path",
@@ -8354,6 +8533,11 @@
          "minimum": 1,
          "maximum": 90,
          "nullable": true
+        },
+        "mail_project_ref": {
+         "type": "string",
+         "nullable": true,
+         "description": "Chỉ superuser hoặc thông tin xác thực nội bộ."
         }
        },
        "required": [
@@ -8367,7 +8551,7 @@
     "200": "Danh sách và hồ sơ đã lưu, cùng dạng với `get_user_pool_login_methods`.",
     "400": "Danh sách rỗng, có giá trị lạ, có `google` khi pool chưa có nhà cung cấp `google` đang bật, `allow_email_signup` bật mà không có phương thức email hay pool là pool của Console, hoặc một trường hồ sơ ngoài khoảng cho phép.",
     "502": "Auth-service không trả lời.",
-    "403": "Không đủ quyền với pool.",
+    "403": "Không đủ quyền với pool, hoặc gửi `mail_project_ref` mà không phải superuser.",
     "404": "Pool không tồn tại."
    }
   },
