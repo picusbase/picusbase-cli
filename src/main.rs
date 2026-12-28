@@ -219,7 +219,10 @@ fn find_repo_root(path: &Path) -> Option<PathBuf> {
         // instead of at the ancestor itself.
         let has_cargo_toml = ancestor.join("Cargo.toml").exists()
             || platform_dir.as_ref().is_some_and(|dir| dir.join("Cargo.toml").exists());
-        if has_cargo_toml && ancestor.join("picus-erp").is_dir() && platform_dir.is_some() {
+        let has_erp = ["picusbase-apps/picus-erp", "picus-erp"]
+            .iter()
+            .any(|dir| ancestor.join(dir).is_dir());
+        if has_cargo_toml && has_erp && platform_dir.is_some() {
             Some(ancestor.to_path_buf())
         } else {
             None
@@ -247,7 +250,7 @@ fn find_platform_dir(cwd: &Path) -> Result<PathBuf> {
     let repo_root = find_repo_root(cwd).ok_or_else(|| {
         anyhow::anyhow!(
             "Could not locate repo root from {}. \
-             Run this command from inside the Picus monorepo (must contain picus-erp/ and picusbase/).",
+             Run this command from inside the Picus monorepo (must contain picusbase-apps/picus-erp/ and picusbase/).",
             cwd.display()
         )
     })?;
