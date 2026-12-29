@@ -1144,6 +1144,7 @@ pub fn run_functions_deploy(
         4080,
     )?;
 
+    let mut failed = 0;
     if let Some(func_key) = single_function {
         println!("Deploying single function: {}", func_key);
         deploy_single_function(
@@ -1198,10 +1199,8 @@ pub fn run_functions_deploy(
                         .status()
                         .context("Failed to run picusbase deploy functions")?;
                     if !status.success() {
-                        eprintln!(
-                            "Warning: deploy failed for {}",
-                            func_dir.display()
-                        );
+                        eprintln!("Deploy failed for {}", func_dir.display());
+                        failed += 1;
                     }
                 }
             }
@@ -1242,6 +1241,9 @@ pub fn run_functions_deploy(
         }
     }
 
+    if failed > 0 {
+        anyhow::bail!("{failed} function(s) not deployed");
+    }
     println!("Functions deploy complete.");
     Ok(())
 }

@@ -1179,6 +1179,15 @@ fn adopt_legacy_env() {
     }
 }
 
+fn list_answer(resp: reqwest::blocking::Response, command: &str) -> Result<Vec<serde_json::Value>> {
+    let status = resp.status();
+    let text = resp.text()?;
+    if !status.is_success() {
+        anyhow::bail!("{command} failed (HTTP {status}): {text}");
+    }
+    serde_json::from_str(&text).with_context(|| format!("{command}: the answer is not a list"))
+}
+
 fn main() -> Result<()> {
     adopt_legacy_env();
     let cli = Cli::parse();
@@ -1621,7 +1630,7 @@ fn main() -> Result<()> {
                             signer_id.clone(),
                             resolved_personal_token.clone(),
                         ) {
-                            eprintln!("❌ Failed to deploy {}: {}", config.function.id, e);
+                            eprintln!("❌ Failed to deploy {}: {:#}", config.function.id, e);
                             functions_failed += 1;
                         } else {
                             functions_found += 1;
@@ -1640,10 +1649,7 @@ fn main() -> Result<()> {
                     if functions_failed == 0 {
                         println!("✅ Deployed {} functions.", functions_found);
                     } else {
-                        println!(
-                            "⚠️  Deployment finished: {} succeeded, {} failed.",
-                            functions_found, functions_failed
-                        );
+                        anyhow::bail!("{functions_failed} function(s) not deployed, {functions_found} deployed");
                     }
                 }
 
@@ -2773,10 +2779,7 @@ fn main() -> Result<()> {
                         .header("authorization", format!("Bearer {}", tok))
                         .send()
                         .context("Failed to list organizations")?;
-                    let text = resp.text().unwrap_or_default();
-                    let json: serde_json::Value = serde_json::from_str(&text)
-                        .unwrap_or(serde_json::json!([]));
-                    let orgs = json.as_array().cloned().unwrap_or_default();
+                    let orgs = list_answer(resp, "org-list")?;
                     if orgs.is_empty() {
                         println!("No organizations found.");
                     } else {
@@ -2804,10 +2807,7 @@ fn main() -> Result<()> {
                         .header("authorization", format!("Bearer {}", tok))
                         .send()
                         .context("Failed to list projects")?;
-                    let text = resp.text().unwrap_or_default();
-                    let json: serde_json::Value = serde_json::from_str(&text)
-                        .unwrap_or(serde_json::json!([]));
-                    let projects = json.as_array().cloned().unwrap_or_default();
+                    let projects = list_answer(resp, "project-list")?;
                     if projects.is_empty() {
                         println!("No projects found.");
                     } else {
