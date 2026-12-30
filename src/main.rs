@@ -1549,14 +1549,14 @@ fn main() -> Result<()> {
             }
         },
         Commands::Deploy(args) => match args.command {
-            DeployCommands::Schema { path, skip_functions, no_publish, bound_user_id, dry_run, keep_going, force, confirm_drop_columns } => {
+            DeployCommands::Schema { path, skip_functions, no_publish, bound_user_id, dry_run, keep_going, force, confirm_drop_columns, confirm_large_table } => {
                 let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
                 schema_deploy::run(
                     &client,
                     &path,
                     project_ref,
                     resolved_personal_token.clone(),
-                    schema_deploy::SchemaDeployOptions { skip_functions, no_publish, bound_user_id, dry_run, keep_going, force, confirm_drop_columns },
+                    schema_deploy::SchemaDeployOptions { skip_functions, no_publish, bound_user_id, dry_run, keep_going, force, confirm_drop_columns, confirm_large_table },
                 )
             }
             DeployCommands::App { path, domain, skip_build, force } => {
