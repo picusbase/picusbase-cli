@@ -15,6 +15,7 @@ pub struct PublishExtras {
     pub manifest_checksum: Option<String>,
     pub source_checksum: Option<String>,
     pub allowed_capabilities: Option<String>,
+    pub allowed_secrets: Option<String>,
     pub signature: Option<String>,
     pub signer_id: Option<String>,
     pub signature_algorithm: Option<String>,
@@ -141,6 +142,8 @@ pub struct AggregatedSpec {
 #[derive(Debug, Deserialize)]
 pub struct PublishedVersion {
     pub id: String,
+    #[serde(default)]
+    pub allowed_secrets: Vec<String>,
     #[serde(default)]
     pub raw_body: bool,
 }
@@ -346,6 +349,9 @@ impl PicusClient {
         }
         if let Some(ref v) = extras.allowed_capabilities {
             form = form.text("allowed_capabilities", v.clone());
+        }
+        if let Some(ref v) = extras.allowed_secrets {
+            form = form.text("allowed_secrets", v.clone());
         }
         if let Some(ref v) = extras.signature {
             form = form.text("signature", v.clone());

@@ -76,6 +76,12 @@ pub enum Commands {
     Data(DataArgs),
     /// Snapshots of the entity data of a project: take, list, restore, delete
     Snapshot(SnapshotArgs),
+    /// Addresses outside PicusBase that functions of the project may call
+    #[command(alias = "host")]
+    Hosts(HostArgs),
+    /// Secrets that functions of the project send or sign with; values are never shown
+    #[command(alias = "secret")]
+    Secrets(SecretArgs),
 
     /// Manage PicusBase platform resources (organizations, projects)
     Platform(PlatformArgs),
@@ -609,6 +615,67 @@ pub enum DataCommands {
 }
 
 #[derive(Parser)]
+pub struct HostArgs {
+    #[command(subcommand)]
+    pub command: HostCommands,
+}
+
+#[derive(Subcommand)]
+pub enum HostCommands {
+    /// List the addresses of the project (--project-ref)
+    List {
+        /// Print the JSON of the answer instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Allow addresses: https and a host name, for example https://api.example.com
+    Add {
+        #[arg(required = true)]
+        hosts: Vec<String>,
+    },
+    /// Stop allowing addresses; refused while a secret is still sent there
+    Remove {
+        #[arg(required = true)]
+        hosts: Vec<String>,
+    },
+}
+
+#[derive(Parser)]
+pub struct SecretArgs {
+    #[command(subcommand)]
+    pub command: SecretCommands,
+}
+
+#[derive(Subcommand)]
+pub enum SecretCommands {
+    /// List the secrets of the project (--project-ref), without their values
+    List {
+        /// Print the JSON of the answer instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a secret or replace its value. The value is asked for, or read from stdin
+    /// (one line break at the end is dropped)
+    Set {
+        /// For example SMS_KEY
+        name: String,
+        /// Address the secret may be sent to (repeatable); default: the addresses it already has
+        #[arg(long = "host", conflicts_with = "sign_only")]
+        hosts: Vec<String>,
+        /// The secret is only used to sign and is never sent
+        #[arg(long)]
+        sign_only: bool,
+    },
+    /// Delete a secret
+    Delete {
+        name: String,
+        /// Send the request; without it nothing is deleted
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Parser)]
 pub struct SnapshotArgs {
     #[command(subcommand)]
     pub command: SnapshotCommands,
@@ -774,6 +841,11 @@ pub struct InitArgs {
     pub command: InitCommands,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum FunctionTemplate {
+    Webhook,
+}
+
 #[derive(Subcommand)]
 pub enum InitCommands {
     /// Initialize a new HTTP function scaffold under the current directory
@@ -806,6 +878,11 @@ pub enum InitCommands {
         /// contracts at build time.
         #[arg(long, default_value = "rust")]
         language: String,
+
+        /// Start from a ready example. `webhook` checks the signature of the sender, records each event once
+        /// and answers 200
+        #[arg(long, value_enum)]
+        template: Option<FunctionTemplate>,
     },
     /// Scaffold a frontend app (React + Vite) wired to the project's entities and functions
     App {

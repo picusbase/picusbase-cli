@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 const DEFAULT_API_URL: &str = "http://localhost:4080/api";
 const SUPPORTED_FUNCTION_CAPABILITIES: &[&str] =
-    &["db.query", "db.query.read", "db.query.write", "http.fetch"];
+    &["db.query", "db.query.read", "db.query.write", "http.fetch", "secret.sign"];
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -118,10 +118,20 @@ pub struct PicusConfig {
     pub capabilities: CapabilityManifest,
 }
 
+const MAX_FUNCTION_SECRETS: usize = 50;
+pub const SECRET_NAME_RULE: &str = "Use A-Z, 0-9 and _, starting with a letter, at most 64 characters.";
+
+pub fn is_secret_name(name: &str) -> bool {
+    name.len() <= 64
+        && name.starts_with(|c: char| c.is_ascii_uppercase())
+        && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
 /// What `picus.toml` puts into the `manifest.json` of the artifact.
 #[derive(Debug, Clone, Default)]
 pub struct BundleSettings {
     pub allowed_capabilities: Vec<String>,
+    pub allowed_secrets: Vec<String>,
     pub raw_body: bool,
 }
 
@@ -141,6 +151,8 @@ pub struct FunctionConfig {
 #[serde(default)]
 pub struct CapabilityManifest {
     pub allowed: Vec<String>,
+    /// Names of project secrets the function uses in `{{secret:NAME}}` or `secret.sign`.
+    pub secrets: Vec<String>,
 }
 
 impl CapabilityManifest {
@@ -169,6 +181,17 @@ impl CapabilityManifest {
 
         Ok(normalized.into_iter().collect())
     }
+
+    pub fn normalized_secrets(&self) -> Result<Vec<String>> {
+        let names: BTreeSet<String> = self.secrets.iter().cloned().collect();
+        if names.len() > MAX_FUNCTION_SECRETS {
+            anyhow::bail!("[capabilities].secrets has {} names; the limit is {MAX_FUNCTION_SECRETS}", names.len());
+        }
+        if let Some(name) = names.iter().find(|name| !is_secret_name(name)) {
+            anyhow::bail!("[capabilities].secrets: '{name}' is not a secret name. {SECRET_NAME_RULE}");
+        }
+        Ok(names.into_iter().collect())
+    }
 }
 
 impl PicusConfig {
@@ -190,6 +213,6 @@ impl PicusConfig {
     }
 
     pub fn bundle_settings(&self) -> Result<BundleSettings> {
-        Ok(BundleSettings { allowed_capabilities: self.allowed_capabilities()?, raw_body: self.function.raw_body })
+        Ok(BundleSettings { allowed_capabilities: self.allowed_capabilities()?, allowed_secrets: self.capabilities.normalized_secrets()?, raw_body: self.function.raw_body })
     }
 }

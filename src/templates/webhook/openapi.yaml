@@ -1,0 +1,26 @@
+openapi: "3.0.3"
+info:
+  title: {{FUNCTION_NAME}}
+  description: Receives webhooks for {{FUNCTION_NAME}}
+  version: "1.0.0"
+paths:
+  /functions/{{FUNCTION_ID}}/execute:
+    post:
+      # Public: the caller is known by the signature, which the function checks.
+      x-picus-auth-mode: none
+      summary: Receive an event
+      operationId: execute{{SCHEMA_PREFIX}}
+      tags: ["{{DOMAIN_TAG}}"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: The event is recorded, or was recorded before
+        "400":
+          description: The event has no id
+        "401":
+          description: Invalid signature

@@ -98,6 +98,8 @@ struct BundleManifest {
     language: &'static str,
     entrypoint: String,
     allowed_capabilities: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    allowed_secrets: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     raw_body: bool,
     files: Vec<String>,
@@ -294,6 +296,7 @@ fn build_bundle_manifest(
         language: kind.language(),
         entrypoint: format!("payload/{}", kind.payload_filename()),
         allowed_capabilities: settings.allowed_capabilities.clone(),
+        allowed_secrets: settings.allowed_secrets.clone(),
         raw_body: settings.raw_body,
         files: validated_files.to_vec(),
     };
@@ -447,6 +450,9 @@ pub fn package_native_binary_bundle(
     });
     if settings.raw_body {
         manifest["raw_body"] = true.into();
+    }
+    if !settings.allowed_secrets.is_empty() {
+        manifest["allowed_secrets"] = settings.allowed_secrets.clone().into();
     }
     let manifest_bytes =
         serde_json::to_vec(&manifest).context("Failed to serialize native bundle manifest.json")?;

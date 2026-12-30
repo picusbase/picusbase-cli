@@ -5,6 +5,7 @@ mod bundler;
 mod client;
 mod commands;
 mod config;
+mod connections;
 mod language;
 mod gen_types;
 mod manifest;
@@ -727,6 +728,8 @@ fn build_publish_extras(
     let manifest_checksum = manifest_doc.checksum_hex()?;
     let allowed_capabilities = serde_json::to_string(&config.allowed_capabilities()?)
         .context("Failed to serialize capability manifest")?;
+    let secrets = config.capabilities.normalized_secrets()?;
+    let allowed_secrets = if secrets.is_empty() { None } else { Some(serde_json::to_string(&secrets)?) };
 
     // Pair check: signing key without signer_id (or vice versa) is a hard
     // error, so the operator does not accidentally publish unsigned thinking
@@ -760,6 +763,7 @@ fn build_publish_extras(
         manifest_checksum: Some(manifest_checksum),
         source_checksum: None,
         allowed_capabilities: Some(allowed_capabilities),
+        allowed_secrets,
         signature,
         signer_id: signer_id_out,
         signature_algorithm,
@@ -883,6 +887,12 @@ pub(crate) fn deploy_function_dir(
     if config.function.raw_body && !publish_result.version.raw_body {
         anyhow::bail!(
             "This picusbase server ignores `raw_body = true` of '{}'. The new version was not activated.",
+            config.function.id
+        );
+    }
+    if publish_result.version.allowed_secrets != config.capabilities.normalized_secrets()? {
+        anyhow::bail!(
+            "This picusbase server ignores the secrets that '{}' declares. The new version was not activated.",
             config.function.id
         );
     }
@@ -1193,6 +1203,9 @@ fn list_answer(resp: reqwest::blocking::Response, command: &str) -> Result<Vec<s
     }
     serde_json::from_str(&text).with_context(|| format!("{command}: the answer is not a list"))
 }
+
+const WEBHOOK_STEPS: &str = "  2. Create the entity webhook_event with the text fields event_id (is_unique: true) and payload, and deploy it
+     Store the signing key of the service: picusbase secrets set WEBHOOK_SECRET --sign-only";
 
 fn main() -> Result<()> {
     adopt_legacy_env();
@@ -1548,6 +1561,14 @@ fn main() -> Result<()> {
             let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
             snapshot::run(&client, project_ref, args.command)
         }
+        Commands::Hosts(args) => {
+            let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
+            connections::hosts(&client, project_ref, args.command)
+        }
+        Commands::Secrets(args) => {
+            let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
+            connections::secrets(&client, project_ref, args.command)
+        }
         Commands::Data(args) => match args.command {
             DataCommands::Restore { dir } => {
                 let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
@@ -1739,6 +1760,7 @@ fn main() -> Result<()> {
                         manifest_checksum: Some(manifest_checksum),
                         source_checksum: None,
                         allowed_capabilities: Some("[]".to_string()),
+                        allowed_secrets: None,
                         signature,
                         signer_id: signer_id_val,
                         signature_algorithm,
@@ -1887,8 +1909,19 @@ fn main() -> Result<()> {
                 project_ref,
                 no_workspace_member,
                 language,
+                template,
             } => {
                 let lang = Language::parse(&language)?;
+                let webhook = template == Some(commands::FunctionTemplate::Webhook);
+                let pick = |basic: &'static str, for_webhook: &'static str| if webhook { for_webhook } else { basic };
+                let picus_toml = |content: String| {
+                    if !webhook {
+                        return content;
+                    }
+                    content
+                        .replace("\n[capabilities]", "raw_body = true\n\n[capabilities]")
+                        .replace("allowed = []", "allowed = [\"db.query.write\", \"secret.sign\"]\nsecrets = [\"WEBHOOK_SECRET\"]")
+                };
 
                 println!("Initializing new function scaffold (language: {})...", lang);
 
@@ -1973,10 +2006,10 @@ fn main() -> Result<()> {
                         .replace("{{FUNCTION_NAME}}", &function_name)
                         .replace("{{PROJECT_REF}}", &project_ref)
                         .replace("{{FUNCTION_DOMAIN}}", &domain);
-                    std::fs::write(function_dir.join("picus.toml"), picus_toml_content)?;
+                    std::fs::write(function_dir.join("picus.toml"), picus_toml(picus_toml_content))?;
                     println!("✅ Created picus.toml");
 
-                    let handler_py_content = include_str!("templates/python/handler.py")
+                    let handler_py_content = pick(include_str!("templates/python/handler.py"), include_str!("templates/webhook/handler.py"))
                         .replace("{{FUNCTION_ID}}", &function_id)
                         .replace("{{FUNCTION_NAME}}", &function_name);
                     std::fs::write(
@@ -1991,7 +2024,7 @@ fn main() -> Result<()> {
                     std::fs::write(function_dir.join("pyproject.toml"), pyproject_content)?;
                     println!("✅ Created pyproject.toml");
 
-                    let openapi_content = include_str!("templates/openapi.yaml")
+                    let openapi_content = pick(include_str!("templates/openapi.yaml"), include_str!("templates/webhook/openapi.yaml"))
                         .replace("{{FUNCTION_ID}}", &function_id)
                         .replace("{{FUNCTION_NAME}}", &function_name)
                         .replace("{{DOMAIN_TAG}}", &title_case(&domain))
@@ -2002,7 +2035,11 @@ fn main() -> Result<()> {
                     println!("\n🎉 Function initialized at {}", function_dir.display());
                     println!("Next steps:");
                     println!("  1. Implement handle(request, context) in src/handler.py");
-                    println!("  2. Refine request/response schemas in openapi.yaml");
+                    if webhook {
+                        println!("{WEBHOOK_STEPS}");
+                    } else {
+                        println!("  2. Refine request/response schemas in openapi.yaml");
+                    }
                     println!(
                         "  3. Build: cd {} && picusbase function build --path . --release",
                         function_dir.display()
@@ -2059,10 +2096,10 @@ fn main() -> Result<()> {
                             .replace("{{PROJECT_REF}}", &project_ref)
                             .replace("{{FUNCTION_DOMAIN}}", &domain)
                     );
-                    std::fs::write(function_dir.join("picus.toml"), picus_toml_content)?;
+                    std::fs::write(function_dir.join("picus.toml"), picus_toml(picus_toml_content))?;
                     println!("✅ Created picus.toml");
 
-                    let index_mjs_content = include_str!("templates/javascript/index.mjs")
+                    let index_mjs_content = pick(include_str!("templates/javascript/index.mjs"), include_str!("templates/webhook/index.mjs"))
                         .replace("{{FUNCTION_ID}}", &function_id)
                         .replace("{{FUNCTION_NAME}}", &function_name);
                     std::fs::write(
@@ -2071,7 +2108,7 @@ fn main() -> Result<()> {
                     )?;
                     println!("✅ Created src/index.mjs");
 
-                    let openapi_content = include_str!("templates/openapi.yaml")
+                    let openapi_content = pick(include_str!("templates/openapi.yaml"), include_str!("templates/webhook/openapi.yaml"))
                         .replace("{{FUNCTION_ID}}", &function_id)
                         .replace("{{FUNCTION_NAME}}", &function_name)
                         .replace("{{DOMAIN_TAG}}", &title_case(&domain))
@@ -2082,7 +2119,11 @@ fn main() -> Result<()> {
                     println!("\n🎉 Function initialized at {}", function_dir.display());
                     println!("Next steps:");
                     println!("  1. Implement the handler in src/index.mjs");
-                    println!("  2. Refine request/response schemas in openapi.yaml");
+                    if webhook {
+                        println!("{WEBHOOK_STEPS}");
+                    } else {
+                        println!("  2. Refine request/response schemas in openapi.yaml");
+                    }
                     println!(
                         "  3. Validate/package: cd {} && picusbase function build --release",
                         function_dir.display()
@@ -2132,7 +2173,7 @@ fn main() -> Result<()> {
                         "domain = \"{{FUNCTION_DOMAIN}}\"",
                         &format!("domain = \"{domain}\"\nlanguage = \"rust\""),
                     );
-                std::fs::write(function_dir.join("picus.toml"), picus_toml_content)?;
+                std::fs::write(function_dir.join("picus.toml"), picus_toml(picus_toml_content))?;
                 println!("✅ Created picus.toml");
 
                 let cargo_toml_content = include_str!("templates/rust/Cargo.toml")
@@ -2146,7 +2187,7 @@ fn main() -> Result<()> {
                 }
 
                 let crate_ident = function_id.replace('-', "_");
-                let lib_rs_content = include_str!("templates/rust/lib.rs")
+                let lib_rs_content = pick(include_str!("templates/rust/lib.rs"), include_str!("templates/webhook/lib.rs"))
                     .replace("{{STRUCT_NAME}}", &schema_prefix);
                 std::fs::write(function_dir.join("src").join("lib.rs"), lib_rs_content)?;
                 println!("✅ Created src/lib.rs");
@@ -2160,7 +2201,7 @@ fn main() -> Result<()> {
                 )?;
                 println!("✅ Created src/bin/native_worker.rs");
 
-                let openapi_content = include_str!("templates/openapi.yaml")
+                let openapi_content = pick(include_str!("templates/openapi.yaml"), include_str!("templates/webhook/openapi.yaml"))
                     .replace("{{FUNCTION_ID}}", &function_id)
                     .replace("{{FUNCTION_NAME}}", &function_name)
                     .replace("{{DOMAIN_TAG}}", &title_case(&domain))
@@ -2174,7 +2215,11 @@ fn main() -> Result<()> {
                 );
                 println!("Next steps:");
                 println!("  1. Implement the handler in src/lib.rs");
-                println!("  2. Refine request/response schemas in openapi.yaml");
+                if webhook {
+                    println!("{WEBHOOK_STEPS}");
+                } else {
+                    println!("  2. Refine request/response schemas in openapi.yaml");
+                }
                 println!("  3. Run: cd {} && cargo check", function_dir.display());
                 println!(
                     "  4. Run: cd {} && picusbase deploy functions --rebuild",
