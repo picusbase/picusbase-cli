@@ -185,12 +185,56 @@ fn entity_definition(doctype: &Value, options: &SchemaDeployOptions) -> Value {
     definition
 }
 
-fn define_entity(api: &Api, code: &str, definition: &Value) -> Result<()> {
+fn define_entity(api: &Api, code: &str, definition: &Value) -> Result<Value> {
     let result = api.post("/entities", definition, &format!("define entity '{code}'")).map_err(explain_define_error)?;
     for verb in ["added", "dropped"] {
         for index in result["index_changes"][verb].as_array().into_iter().flatten() {
             let fields: Vec<&str> = index["fields"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             println!("  ~ {code}: {verb} {} index ({})", index["kind"].as_str().unwrap_or("?"), fields.join(", "));
+        }
+    }
+    Ok(result)
+}
+
+/// What the answer to a doctype's definition says the server did not do with its keys.
+fn index_warning(code: &str, definition: &Value, result: &Value) -> Option<String> {
+    if result.get("index_changes").is_none() {
+        let declared = ["unique", "indexes"].iter().any(|key| definition[*key].as_array().is_some_and(|groups| !groups.is_empty()));
+        return declared.then(|| {
+            format!("{code}: the server ignored `unique`/`indexes`, no key or index was created; once it is upgraded, deploy again with --force")
+        });
+    }
+    if definition.get("unique").is_some() {
+        return None;
+    }
+    let kept: Vec<String> = result["unique"]
+        .as_array()?
+        .iter()
+        .map(|group| format!("({})", group.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")))
+        .collect();
+    (!kept.is_empty()).then(|| {
+        format!(
+            "{code}: doctype.yaml declares no unique key but the server still enforces {}; to remove them, add `unique: []` to doctypes/{code}/doctype.yaml",
+            kept.join(", ")
+        )
+    })
+}
+
+/// Builds the missing indexes of a skipped entity from the server's own definition: the yaml may
+/// lack fields added in Console, and this call must never drop anything.
+fn build_pending_indexes(api: &Api, code: &str, options: &SchemaDeployOptions) -> Result<()> {
+    let mut definition = api.get(&format!("/entities/{code}"), &format!("read entity '{code}'"))?;
+    if let Some(body) = definition.as_object_mut() {
+        body.remove("unique");
+        body.remove("indexes");
+    }
+    if options.confirm_large_table {
+        definition["confirm_large_table"] = json!(true);
+    }
+    match define_entity(api, code, &definition) {
+        Err(error) if format!("{error:#}").contains("(409") => println!("  ⚠️  {code}: indexes not built: {error:#}"),
+        result => {
+            result?;
         }
     }
     Ok(())
@@ -368,13 +412,16 @@ pub fn run(
         let pending = if unchanged.is_empty() { HashSet::new() } else { indexes_pending(&api)? };
         let mut invalid = Vec::new();
         for code in deploy_order(&doctypes) {
-            let skipped = unchanged.contains(&code);
-            if skipped && !pending.contains(&code) {
+            if unchanged.contains(&code) {
+                if pending.contains(&code) {
+                    build_pending_indexes(&api, &code, &options)?;
+                }
                 continue;
             }
-            define_entity(&api, &code, &entity_definition(&doctypes[&code], &options))?;
-            if skipped {
-                continue;
+            let definition = entity_definition(&doctypes[&code], &options);
+            let result = define_entity(&api, &code, &definition)?;
+            if let Some(warning) = index_warning(&code, &definition, &result) {
+                println!("  ⚠️  {warning}");
             }
             let draft = api.post(
                 &format!("/builder/entity/{code}/versions"),
