@@ -190,7 +190,12 @@ fn define_entity(api: &Api, code: &str, definition: &Value) -> Result<Value> {
     for verb in ["added", "dropped"] {
         for index in result["index_changes"][verb].as_array().into_iter().flatten() {
             let fields: Vec<&str> = index["fields"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-            println!("  ~ {code}: {verb} {} index ({})", index["kind"].as_str().unwrap_or("?"), fields.join(", "));
+            let kind = match index["kind"].as_str() {
+                Some("unique") => "unique key",
+                Some("auto") => "automatic index",
+                _ => "index",
+            };
+            println!("  ~ {code}: {verb} {kind} ({})", fields.join(", "));
         }
     }
     Ok(result)
