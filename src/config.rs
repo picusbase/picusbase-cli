@@ -118,6 +118,13 @@ pub struct PicusConfig {
     pub capabilities: CapabilityManifest,
 }
 
+/// What `picus.toml` puts into the `manifest.json` of the artifact.
+#[derive(Debug, Clone, Default)]
+pub struct BundleSettings {
+    pub allowed_capabilities: Vec<String>,
+    pub raw_body: bool,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct FunctionConfig {
     pub id: String,
@@ -125,6 +132,9 @@ pub struct FunctionConfig {
     pub entry_point: Option<String>,
     pub project_ref: Option<String>,
     pub domain: Option<String>,
+    /// The function gets the request body as it was sent, byte for byte.
+    #[serde(default)]
+    pub raw_body: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -177,5 +187,9 @@ impl PicusConfig {
 
     pub fn allowed_capabilities(&self) -> Result<Vec<String>> {
         self.capabilities.normalized_allowed()
+    }
+
+    pub fn bundle_settings(&self) -> Result<BundleSettings> {
+        Ok(BundleSettings { allowed_capabilities: self.allowed_capabilities()?, raw_body: self.function.raw_body })
     }
 }

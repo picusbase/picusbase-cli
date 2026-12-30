@@ -462,9 +462,9 @@ impl LanguageAdapter for RustAdapter {
         std::fs::create_dir_all(&artifact_dir)
             .with_context(|| format!("Failed to create {}", artifact_dir.display()))?;
         let artifact = artifact_dir.join(format!("{}.tar.gz", function_id));
-        let allowed_capabilities = PicusConfig::load_from_dir(dir)?.allowed_capabilities()?;
+        let settings = PicusConfig::load_from_dir(dir)?.bundle_settings()?;
 
-        bundler::package_native_binary_bundle(&binary_path, &artifact, &allowed_capabilities)
+        bundler::package_native_binary_bundle(&binary_path, &artifact, &settings)
             .with_context(|| format!("Failed to package native-v1 bundle from {}", dir.display()))?;
 
         Ok(BuildOutput { artifact })
@@ -535,13 +535,13 @@ impl LanguageAdapter for JavaScriptAdapter {
         std::fs::create_dir_all(&artifact_dir)
             .with_context(|| format!("Failed to create {}", artifact_dir.display()))?;
         let artifact = artifact_dir.join(format!("{}.tar.gz", function_id));
-        let allowed_capabilities = PicusConfig::load_from_dir(dir)?.allowed_capabilities()?;
+        let settings = PicusConfig::load_from_dir(dir)?.bundle_settings()?;
 
         bundler::package_bundle_with_capabilities_for_runtime_class(
             BundleKind::JsBundleV1,
             dir,
             &artifact,
-            &allowed_capabilities,
+            &settings,
             runtime_class,
         )
         .with_context(|| {
@@ -746,12 +746,12 @@ impl LanguageAdapter for PythonAdapter {
         std::fs::create_dir_all(&out_dir)
             .with_context(|| format!("Failed to create artifact dir {}", out_dir.display()))?;
         let archive_path = out_dir.join(format!("{}.tar.gz", function_id));
-        let allowed_capabilities = PicusConfig::load_from_dir(dir)?.allowed_capabilities()?;
+        let settings = PicusConfig::load_from_dir(dir)?.bundle_settings()?;
         let artifact = crate::bundler::package_bundle_with_capabilities_for_runtime_class(
             crate::bundler::BundleKind::PySourceBundleV1,
             dir,
             &archive_path,
-            &allowed_capabilities,
+            &settings,
             runtime_class,
         )?;
 

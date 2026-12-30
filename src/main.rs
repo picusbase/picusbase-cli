@@ -880,6 +880,12 @@ pub(crate) fn deploy_function_dir(
         &wasm_path,
         &extras,
     )?;
+    if config.function.raw_body && !publish_result.version.raw_body {
+        anyhow::bail!(
+            "This picusbase server ignores `raw_body = true` of '{}'. The new version was not activated.",
+            config.function.id
+        );
+    }
     let func = publish_result.function;
 
     println!("✅ Function '{}' deployed successfully!", func.name);
@@ -2846,8 +2852,8 @@ fn run_bundle(
     out: &Path,
     runtime_class: Option<&str>,
 ) -> Result<()> {
-    let allowed_capabilities = PicusConfig::load_from_dir(src)
-        .and_then(|config| config.allowed_capabilities())
+    let settings = PicusConfig::load_from_dir(src)
+        .and_then(|config| config.bundle_settings())
         .with_context(|| {
             format!(
                 "Bundle source {} must provide a valid picus.toml capability manifest",
@@ -2865,7 +2871,7 @@ fn run_bundle(
         kind,
         src,
         out,
-        &allowed_capabilities,
+        &settings,
         runtime_class,
     )?;
     println!(

@@ -141,6 +141,8 @@ pub struct AggregatedSpec {
 #[derive(Debug, Deserialize)]
 pub struct PublishedVersion {
     pub id: String,
+    #[serde(default)]
+    pub raw_body: bool,
 }
 
 #[derive(Debug, Deserialize)]
