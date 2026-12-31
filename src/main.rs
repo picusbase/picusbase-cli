@@ -6,6 +6,7 @@ mod client;
 mod commands;
 mod config;
 mod connections;
+mod keys;
 mod language;
 mod gen_types;
 mod manifest;
@@ -1568,6 +1569,10 @@ fn main() -> Result<()> {
         Commands::Secrets(args) => {
             let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
             connections::secrets(&client, project_ref, args.command)
+        }
+        Commands::Keys(args) => {
+            let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
+            keys::run(&client, project_ref, args.command)
         }
         Commands::Data(args) => match args.command {
             DataCommands::Restore { dir } => {

@@ -82,6 +82,9 @@ pub enum Commands {
     /// Secrets that functions of the project send or sign with; values are never shown
     #[command(alias = "secret")]
     Secrets(SecretArgs),
+    /// API keys with which other systems use the data and functions of the project
+    #[command(alias = "key")]
+    Keys(KeyArgs),
 
     /// Manage PicusBase platform resources (organizations, projects)
     Platform(PlatformArgs),
@@ -670,6 +673,42 @@ pub enum SecretCommands {
     Delete {
         name: String,
         /// Send the request; without it nothing is deleted
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Parser)]
+pub struct KeyArgs {
+    #[command(subcommand)]
+    pub command: KeyCommands,
+}
+
+#[derive(Subcommand)]
+pub enum KeyCommands {
+    /// List the API keys of the project (--project-ref), without the keys themselves
+    List {
+        /// Print the JSON of the answer instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a key. Only the key goes to stdout, and only this once
+    Create {
+        /// Shown in the history of the records the key changes, for example "Online shop"
+        #[arg(long)]
+        name: String,
+        /// Role of the project the key works with (repeatable)
+        #[arg(long = "role", required = true)]
+        roles: Vec<String>,
+        /// Days until the key expires
+        #[arg(long, value_parser = ["30", "90", "365", "never"], default_value = "90")]
+        expires: String,
+    },
+    /// Revoke a key; other keys keep working
+    Revoke {
+        /// Id or name of the key
+        key: String,
+        /// Send the request; without it nothing is revoked
         #[arg(long)]
         yes: bool,
     },

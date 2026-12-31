@@ -26,7 +26,7 @@ struct SecretRow {
     updated_by: String,
 }
 
-fn text(value: &Value, key: &str) -> String {
+pub(crate) fn text(value: &Value, key: &str) -> String {
     value[key].as_str().unwrap_or_default().to_string()
 }
 
@@ -34,7 +34,7 @@ fn strings(value: &Value) -> Vec<String> {
     value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
 
-fn call(client: &PicusClient, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
+pub(crate) fn call(client: &PicusClient, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
     let (status, body) = client.send_api(method, path, body)?;
     let answer: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     if !(200..300).contains(&status) {
