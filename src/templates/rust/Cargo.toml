@@ -7,5 +7,5 @@ edition = "2021"
 crate-type = ["rlib"]
 
 [dependencies]
-picusbase-function-sdk = "0.2"
+picusbase-function-sdk = "{{SDK_VERSION}}"
 serde_json = "1.0"

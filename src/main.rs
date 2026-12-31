@@ -2170,7 +2170,9 @@ fn main() -> Result<()> {
                 println!("✅ Created picus.toml");
 
                 let cargo_toml_content = include_str!("templates/rust/Cargo.toml")
-                    .replace("{{FUNCTION_ID}}", &function_id);
+                    .replace("{{FUNCTION_ID}}", &function_id)
+                    // raw_body and secret_sign came with 0.2.
+                    .replace("{{SDK_VERSION}}", pick("0.1", "0.2"));
                 let cargo_toml_path = function_dir.join("Cargo.toml");
                 std::fs::write(&cargo_toml_path, cargo_toml_content)?;
                 if ensure_local_workspace_fence(&cargo_toml_path)? {
