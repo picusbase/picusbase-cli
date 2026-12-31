@@ -18,6 +18,8 @@ export type EntityRecord<T = Record<string, unknown>> = {
   data: T;
   created_at: string | null;
   updated_at: string | null;
+  /** Version of the content; not in the rows of `list`. */
+  etag?: string;
 };
 
 export type User = { id: string; email?: string };
@@ -172,19 +174,49 @@ async function accessToken(): Promise<string | null> {
   }
 }
 
-async function consoleApi<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** The record was changed after it was read; `current` is what is stored now. */
+export class RecordChangedError extends Error {
+  constructor(
+    message: string,
+    readonly current: EntityRecord,
+    /** `null` when the last change was not made through the records API. */
+    readonly changedBy: string | null,
+    /** UTC, `YYYY-MM-DD HH:MM:SS`. */
+    readonly changedAt: string | null,
+  ) {
+    super(message);
+  }
+}
+
+async function consoleApi<T>(method: string, path: string, body?: unknown, ifMatch?: string): Promise<T> {
+  const res = await consoleFetch(method, path, body, ifMatch);
+  return (await res.json()) as T;
+}
+
+/** One record with its version (`etag`). */
+async function recordApi<T>(method: string, path: string, body?: unknown, ifMatch?: string): Promise<EntityRecord<T>> {
+  const res = await consoleFetch(method, path, body, ifMatch);
+  return { ...((await res.json()) as EntityRecord<T>), etag: res.headers.get('etag') ?? undefined };
+}
+
+async function consoleFetch(method: string, path: string, body?: unknown, ifMatch?: string): Promise<Response> {
   const cfg = await getConfig();
   const token = await accessToken();
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
+  if (ifMatch) headers['if-match'] = ifMatch;
   const res = await fetch(`${cfg.console_api_url}/platform/projects/${cfg.pinned_project_ref}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 412) {
+    const { error, current, changed_by, changed_at } = await res.json();
+    throw new RecordChangedError(error, { ...current, etag: res.headers.get('etag') ?? undefined }, changed_by, changed_at);
+  }
   if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status} ${await res.text()}`);
-  return (await res.json()) as T;
+  return res;
 }
 
 /** Entity records. Reads may work anonymously; writes need a logged-in user with permission. */
@@ -192,13 +224,14 @@ export const records = {
   list: <T = Record<string, unknown>>(entity: string, opts: { page?: number; limit?: number } = {}) =>
     consoleApi<EntityRecord<T>[]>('GET', `/entities/${entity}/records?page=${opts.page ?? 1}&limit=${opts.limit ?? 20}`),
   get: <T = Record<string, unknown>>(entity: string, id: string) =>
-    consoleApi<EntityRecord<T>>('GET', `/entities/${entity}/records/${encodeURIComponent(id)}`),
+    recordApi<T>('GET', `/entities/${entity}/records/${encodeURIComponent(id)}`),
   create: <T = Record<string, unknown>>(entity: string, data: Partial<T>) =>
-    consoleApi<EntityRecord<T>>('POST', `/entities/${entity}/records`, { data }),
-  update: <T = Record<string, unknown>>(entity: string, id: string, data: Partial<T>) =>
-    consoleApi<EntityRecord<T>>('PATCH', `/entities/${entity}/records/${encodeURIComponent(id)}`, { data }),
-  remove: (entity: string, id: string) =>
-    consoleApi<{ deleted: boolean; id: string }>('DELETE', `/entities/${entity}/records/${encodeURIComponent(id)}`),
+    recordApi<T>('POST', `/entities/${entity}/records`, { data }),
+  /** With `ifMatch` (the `etag` of the record that was read) a change made since throws `RecordChangedError` and nothing is written. */
+  update: <T = Record<string, unknown>>(entity: string, id: string, data: Partial<T>, opts: { ifMatch?: string } = {}) =>
+    recordApi<T>('PATCH', `/entities/${entity}/records/${encodeURIComponent(id)}`, { data }, opts.ifMatch),
+  remove: (entity: string, id: string, opts: { ifMatch?: string } = {}) =>
+    consoleApi<{ deleted: boolean; id: string }>('DELETE', `/entities/${entity}/records/${encodeURIComponent(id)}`, undefined, opts.ifMatch),
 };
 
 async function getComputeToken(): Promise<string | null> {
