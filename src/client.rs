@@ -15,6 +15,7 @@ pub struct PublishExtras {
     pub manifest_checksum: Option<String>,
     pub source_checksum: Option<String>,
     pub allowed_capabilities: Option<String>,
+    pub allowed_secrets: Option<String>,
     pub signature: Option<String>,
     pub signer_id: Option<String>,
     pub signature_algorithm: Option<String>,
@@ -81,21 +82,6 @@ struct CreateRouteBindingRequest {
     pub source: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, tabled::Tabled)]
-pub struct JobSchedule {
-    pub id: String,
-    pub name: String,
-    pub cron_expression: String,
-    pub function_id: String,
-    #[tabled(skip)]
-    pub default_params: serde_json::Value,
-    pub is_active: bool,
-    #[tabled(display_with = "display_option")]
-    pub last_run_at: Option<String>,
-    #[tabled(display_with = "display_option")]
-    pub next_run_at: Option<String>,
-}
-
 fn display_option(o: &Option<String>) -> String {
     o.as_deref().unwrap_or("-").to_string()
 }
@@ -106,14 +92,6 @@ fn display_list(items: &[String]) -> String {
     } else {
         items.join(", ")
     }
-}
-
-#[derive(Serialize)]
-struct CreateScheduleRequest {
-    name: String,
-    cron_expression: String,
-    function_id: String,
-    default_params: serde_json::Value,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -141,6 +119,10 @@ pub struct AggregatedSpec {
 #[derive(Debug, Deserialize)]
 pub struct PublishedVersion {
     pub id: String,
+    #[serde(default)]
+    pub allowed_secrets: Vec<String>,
+    #[serde(default)]
+    pub raw_body: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -344,6 +326,9 @@ impl PicusClient {
         }
         if let Some(ref v) = extras.allowed_capabilities {
             form = form.text("allowed_capabilities", v.clone());
+        }
+        if let Some(ref v) = extras.allowed_secrets {
+            form = form.text("allowed_secrets", v.clone());
         }
         if let Some(ref v) = extras.signature {
             form = form.text("signature", v.clone());
@@ -590,56 +575,6 @@ impl PicusClient {
             let status = res.status();
             anyhow::bail!("Failed to deploy app ({}): {}", status, res.text()?);
         }
-        Ok(res.json()?)
-    }
-
-    pub fn list_schedules(&self) -> Result<Vec<JobSchedule>> {
-        let url = self.url("/schedules", None)?;
-        let res = self.request_builder(reqwest::Method::GET, &url)?.send()?;
-
-        if !res.status().is_success() {
-            let text = res.text()?;
-            anyhow::bail!("Failed to list schedules: {}", text);
-        }
-
-        Ok(res.json()?)
-    }
-
-    pub fn create_schedule(
-        &self,
-        name: String,
-        cron: String,
-        function_id: String,
-        params: serde_json::Value,
-    ) -> Result<String> {
-        let url = self.url("/schedules", None)?;
-        let payload = CreateScheduleRequest {
-            name,
-            cron_expression: cron,
-            function_id,
-            default_params: params,
-        };
-
-        let res = self.client.post(&url).json(&payload).send()?;
-
-        if !res.status().is_success() {
-            let text = res.text()?;
-            anyhow::bail!("Failed to create schedule: {}", text);
-        }
-
-        // The API returns the ID as a string (Json<String>)
-        Ok(res.json()?)
-    }
-
-    pub fn delete_schedule(&self, id: &str) -> Result<bool> {
-        let url = self.url(&format!("/schedules/{id}"), None)?;
-        let res = self.client.delete(&url).send()?;
-
-        if !res.status().is_success() {
-            let text = res.text()?;
-            anyhow::bail!("Failed to delete schedule: {}", text);
-        }
-
         Ok(res.json()?)
     }
 

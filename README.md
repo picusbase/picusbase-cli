@@ -104,6 +104,7 @@ Role, entity, function, automation và AI agent của bundle. Chạy lại đư�
 | `--keep-going` | Một function lỗi thì vẫn deploy các function còn lại, báo mọi lỗi ở cuối |
 | `--skip-functions` | Bỏ qua `functions/` |
 | `--no-publish` | Chỉ tạo bản nháp entity |
+| `--confirm-large-table` | Cho thêm khoá không trùng (`unique`) vào bảng trên 1.000.000 dòng; bảng bị chặn ghi trong lúc dựng |
 
 Function Rust được kiểm tra trước khi ghi gì (`native_worker.rs`, path dependency trong `Cargo.toml`, Docker). Bundle có function không build được thì dừng khi chưa deploy gì.
 
@@ -128,24 +129,31 @@ picusbase route bind --function <function-id> --path /orders/{id} --method GET -
 picusbase route delete --id <binding-id>
 ```
 
-### 6. Jobs
+### 6. Việc nền
 
 ```bash
-picusbase job create --function-id <function-id> --params '{"key":"value"}'
-picusbase job list
-picusbase job delete --id <job-id>
+picusbase --project-ref <ref> jobs list --status failed
+picusbase --project-ref <ref> jobs retry <job-id>
+picusbase --project-ref <ref> jobs cancel <job-id>
 ```
 
-### 7. Schedules (chưa hỗ trợ khi dùng PAT)
+### 7. Lịch chạy
 
 ```bash
-picusbase schedule create \
-  --name "Daily sync" \
-  --cron "0 0 * * *" \
-  --function-id <function-id>
+picusbase --project-ref <ref> schedule create --name "Morning report" --cron "0 7 * * *" --function daily_report
+picusbase --project-ref <ref> schedule list
+picusbase --project-ref <ref> schedule run "Morning report"
+picusbase --project-ref <ref> schedule pause "Morning report"
+picusbase --project-ref <ref> schedule delete "Morning report"
+```
 
-picusbase schedule list
-picusbase schedule delete --id <schedule-id>
+Function cần route `POST /functions/<mã>/execute` với `auth_mode` là `internal` hoặc `user_or_internal`. Giờ của `--cron` tính theo `--time-zone`, mặc định `Asia/Ho_Chi_Minh`.
+
+### 8. Nhật ký thao tác
+
+```bash
+picusbase --project-ref <ref> audit list --since 24h
+picusbase --project-ref <ref> audit list --since 7d --result denied
 ```
 
 ## Biến môi trường

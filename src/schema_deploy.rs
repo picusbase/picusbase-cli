@@ -26,6 +26,8 @@ pub struct SchemaDeployOptions {
     pub force: bool,
     /// Accept dropping the column of a field that doctype.yaml no longer lists.
     pub confirm_drop_columns: bool,
+    /// Accept blocking writes while a unique key is built on a large table.
+    pub confirm_large_table: bool,
 }
 
 /// Roles the platform provides in every project; a permission naming one without a `role.yaml` is normal.
@@ -161,6 +163,172 @@ fn deploy_order(doctypes: &BTreeMap<String, Value>) -> Vec<String> {
     order
 }
 
+/// The `define_entity` body of a doctype: the server takes `is_unique` only as a group in `unique`.
+fn entity_definition(doctype: &Value, options: &SchemaDeployOptions) -> Value {
+    let mut definition = doctype.clone();
+    let mut unique = doctype["unique"].as_array().cloned().unwrap_or_default();
+    for field in doctype["fields"].as_array().into_iter().flatten().filter(|f| f["is_unique"] == true) {
+        let group = json!([field["field_code"]]);
+        if !unique.contains(&group) {
+            unique.push(group);
+        }
+    }
+    if !unique.is_empty() {
+        definition["unique"] = json!(unique);
+    }
+    if options.confirm_drop_columns {
+        definition["confirm_drop_columns"] = json!(true);
+    }
+    if options.confirm_large_table {
+        definition["confirm_large_table"] = json!(true);
+    }
+    definition
+}
+
+/// The server replaces the whole `unique` list, so a doctype that only marks fields with `is_unique` would drop the
+/// keys added in Console. Those are sent along; only a `unique` in doctype.yaml removes keys.
+fn keep_undeclared_keys(api: &Api, code: &str, doctype: &Value, definition: &mut Value) -> Result<()> {
+    if doctype["unique"].is_array() || !definition["unique"].is_array() {
+        return Ok(());
+    }
+    let mut trial = definition.clone();
+    trial["dry_run"] = json!(true);
+    let plan = api.post("/entities", &trial, &format!("check entity '{code}'")).map_err(explain_define_error)?;
+    // A key that is only rebuilt, because its field changed type, is in both lists.
+    let declared = definition["unique"].as_array().cloned().unwrap_or_default();
+    let kept: Vec<Value> = undeclared_keys(doctype, &plan).into_iter().filter(|group| !declared.contains(group)).collect();
+    if kept.is_empty() {
+        return Ok(());
+    }
+    println!(
+        "  ⚠️  {code}: kept unique key {}, which doctype.yaml does not declare; to remove it, add `unique: []` to doctypes/{code}/doctype.yaml",
+        key_names(&kept)
+    );
+    if let Some(unique) = definition["unique"].as_array_mut() {
+        unique.extend(kept);
+    }
+    Ok(())
+}
+
+/// Unique keys the plan drops although all their fields stay.
+fn undeclared_keys(doctype: &Value, plan: &Value) -> Vec<Value> {
+    let fields: HashSet<&str> = doctype["fields"].as_array().into_iter().flatten().filter_map(|f| f["field_code"].as_str()).collect();
+    plan["index_changes"]["dropped"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|index| index["kind"] == "unique")
+        .map(|index| index["fields"].clone())
+        .filter(|group| group.as_array().into_iter().flatten().all(|f| f.as_str().is_some_and(|f| fields.contains(f))))
+        .collect()
+}
+
+fn key_names(groups: &[Value]) -> String {
+    let names: Vec<String> = groups
+        .iter()
+        .map(|group| format!("({})", group.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")))
+        .collect();
+    names.join(", ")
+}
+
+fn define_entity(api: &Api, code: &str, definition: &Value) -> Result<Value> {
+    let result = api.post("/entities", definition, &format!("define entity '{code}'")).map_err(explain_define_error)?;
+    for verb in ["added", "dropped"] {
+        for index in result["index_changes"][verb].as_array().into_iter().flatten() {
+            let fields: Vec<&str> = index["fields"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let kind = match index["kind"].as_str() {
+                Some("unique") => "unique key",
+                Some("auto") => "automatic index",
+                _ => "index",
+            };
+            println!("  ~ {code}: {verb} {kind} ({})", fields.join(", "));
+        }
+    }
+    Ok(result)
+}
+
+/// What the answer to a doctype's definition says the server did not do with its keys.
+fn index_warning(code: &str, definition: &Value, result: &Value) -> Option<String> {
+    if result.get("index_changes").is_none() {
+        let declared = ["unique", "indexes"].iter().any(|key| definition[*key].as_array().is_some_and(|groups| !groups.is_empty()));
+        return declared.then(|| {
+            format!("{code}: the server ignored `unique`/`indexes`, no key or index was created; once it is upgraded, deploy again with --force")
+        });
+    }
+    if definition.get("unique").is_some() {
+        return None;
+    }
+    let kept = result["unique"].as_array()?;
+    (!kept.is_empty()).then(|| {
+        format!(
+            "{code}: doctype.yaml declares no unique key but the server still enforces {}; to remove them, add `unique: []` to doctypes/{code}/doctype.yaml",
+            key_names(kept)
+        )
+    })
+}
+
+/// Builds the missing indexes of a skipped entity from the server's own definition: the yaml may
+/// lack fields added in Console, and this call must never drop anything.
+fn build_pending_indexes(api: &Api, code: &str, options: &SchemaDeployOptions) -> Result<()> {
+    let mut definition = api.get(&format!("/entities/{code}"), &format!("read entity '{code}'"))?;
+    if let Some(body) = definition.as_object_mut() {
+        body.remove("unique");
+        body.remove("indexes");
+    }
+    if options.confirm_large_table {
+        definition["confirm_large_table"] = json!(true);
+    }
+    match define_entity(api, code, &definition) {
+        Err(error) if format!("{error:#}").contains("(409") => println!("  ⚠️  {code}: indexes not built: {error:#}"),
+        result => {
+            result?;
+        }
+    }
+    Ok(())
+}
+
+fn explain_define_error(error: anyhow::Error) -> anyhow::Error {
+    let message = error.to_string();
+    let body: Value = message.find('{').and_then(|start| serde_json::from_str(&message[start..]).ok()).unwrap_or_default();
+    let hint = match body["code"].as_str() {
+        Some("duplicate_values" | "value_too_long") => {
+            let values: Vec<String> = body["values"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|row| {
+                    let parts: Vec<String> = row["value"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string))
+                        .collect();
+                    format!("\n  {} ({} rows)", parts.join(", "), row["count"])
+                })
+                .collect();
+            format!("fix these records, then deploy again:{}", values.concat())
+        }
+        Some("large_table") => "this blocks writes while the unique key is built: re-run with --confirm-large-table to accept".to_string(),
+        _ if message.contains("dropped_columns") => {
+            "this drops a field's column and its data: re-run with --confirm-drop-columns to accept".to_string()
+        }
+        _ => return error,
+    };
+    error.context(hint)
+}
+
+/// Codes of the entities that still miss an index their definition asks for.
+fn indexes_pending(api: &Api) -> Result<HashSet<String>> {
+    Ok(api
+        .get("/entities?indexes=true", "list entities")?
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["indexes_pending"] == true)
+        .filter_map(|row| row["entity_code"].as_str().map(str::to_string))
+        .collect())
+}
+
 /// Entities whose published version was made from exactly these files, read 8 at a time.
 fn unchanged_entities(api: &Api, entities: &BTreeMap<String, Files>) -> BTreeSet<String> {
     let codes: Vec<&String> = entities.keys().collect();
@@ -288,19 +456,21 @@ pub fn run(
             let names: Vec<&str> = unchanged.iter().map(String::as_str).collect();
             println!("  = {} unchanged, skipped (--force deploys them): {}", names.len(), names.join(", "));
         }
+        let pending = if unchanged.is_empty() { HashSet::new() } else { indexes_pending(&api)? };
         let mut invalid = Vec::new();
-        for code in deploy_order(&doctypes).into_iter().filter(|code| !unchanged.contains(code)) {
-            let mut definition = doctypes[&code].clone();
-            if options.confirm_drop_columns {
-                definition["confirm_drop_columns"] = json!(true);
-            }
-            api.post("/entities", &definition, &format!("define entity '{code}'")).map_err(|error| {
-                if error.to_string().contains("dropped_columns") {
-                    error.context("this drops a field's column and its data: re-run with --confirm-drop-columns to accept")
-                } else {
-                    error
+        for code in deploy_order(&doctypes) {
+            if unchanged.contains(&code) {
+                if pending.contains(&code) {
+                    build_pending_indexes(&api, &code, &options)?;
                 }
-            })?;
+                continue;
+            }
+            let mut definition = entity_definition(&doctypes[&code], &options);
+            keep_undeclared_keys(&api, &code, &doctypes[&code], &mut definition)?;
+            let result = define_entity(&api, &code, &definition)?;
+            if let Some(warning) = index_warning(&code, &definition, &result) {
+                println!("  ⚠️  {warning}");
+            }
             let draft = api.post(
                 &format!("/builder/entity/{code}/versions"),
                 &json!({ "files": entities[&code] }),

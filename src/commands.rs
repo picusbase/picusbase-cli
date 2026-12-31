@@ -43,9 +43,14 @@ pub enum Commands {
     /// Manage HTTP route bindings of Compute Functions
     #[command(alias = "routes")]
     Route(RouteArgs),
-    /// Manage Schedules
+    /// Call functions at fixed times
     #[command(alias = "schedules")]
     Schedule(ScheduleArgs),
+    /// Background jobs: function calls that run later and are repeated when they fail
+    #[command(alias = "job")]
+    Jobs(JobArgs),
+    /// Who did what in the project
+    Audit(AuditArgs),
 
     /// Deploy resources
     Deploy(DeployArgs),
@@ -76,6 +81,15 @@ pub enum Commands {
     Data(DataArgs),
     /// Snapshots of the entity data of a project: take, list, restore, delete
     Snapshot(SnapshotArgs),
+    /// Addresses outside PicusBase that functions of the project may call
+    #[command(alias = "host")]
+    Hosts(HostArgs),
+    /// Secrets that functions of the project send or sign with; values are never shown
+    #[command(alias = "secret")]
+    Secrets(SecretArgs),
+    /// API keys with which other systems use the data and functions of the project
+    #[command(alias = "key")]
+    Keys(KeyArgs),
 
     /// Manage PicusBase platform resources (organizations, projects)
     Platform(PlatformArgs),
@@ -609,6 +623,103 @@ pub enum DataCommands {
 }
 
 #[derive(Parser)]
+pub struct HostArgs {
+    #[command(subcommand)]
+    pub command: HostCommands,
+}
+
+#[derive(Subcommand)]
+pub enum HostCommands {
+    /// List the addresses of the project (--project-ref)
+    List {
+        /// Print the JSON of the answer instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Allow addresses: https and a host name, for example https://api.example.com
+    Add {
+        #[arg(required = true)]
+        hosts: Vec<String>,
+    },
+    /// Stop allowing addresses; refused while a secret is still sent there
+    Remove {
+        #[arg(required = true)]
+        hosts: Vec<String>,
+    },
+}
+
+#[derive(Parser)]
+pub struct SecretArgs {
+    #[command(subcommand)]
+    pub command: SecretCommands,
+}
+
+#[derive(Subcommand)]
+pub enum SecretCommands {
+    /// List the secrets of the project (--project-ref), without their values
+    List {
+        /// Print the JSON of the answer instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a secret or replace its value. The value is asked for, or read from stdin
+    /// (one line break at the end is dropped)
+    Set {
+        /// For example SMS_KEY
+        name: String,
+        /// Address the secret may be sent to (repeatable); default: the addresses it already has
+        #[arg(long = "host", conflicts_with = "sign_only")]
+        hosts: Vec<String>,
+        /// The secret is only used to sign and is never sent
+        #[arg(long)]
+        sign_only: bool,
+    },
+    /// Delete a secret
+    Delete {
+        name: String,
+        /// Send the request; without it nothing is deleted
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Parser)]
+pub struct KeyArgs {
+    #[command(subcommand)]
+    pub command: KeyCommands,
+}
+
+#[derive(Subcommand)]
+pub enum KeyCommands {
+    /// List the API keys of the project (--project-ref), without the keys themselves
+    List {
+        /// Print the JSON of the answer instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a key. Only the key goes to stdout, and only this once
+    Create {
+        /// Shown in the history of the records the key changes, for example "Online shop"
+        #[arg(long)]
+        name: String,
+        /// Role of the project the key works with (repeatable)
+        #[arg(long = "role", required = true)]
+        roles: Vec<String>,
+        /// Days until the key expires
+        #[arg(long, value_parser = ["30", "90", "365", "never"], default_value = "90")]
+        expires: String,
+    },
+    /// Revoke a key; other keys keep working
+    Revoke {
+        /// Id or name of the key
+        key: String,
+        /// Send the request; without it nothing is revoked
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Parser)]
 pub struct SnapshotArgs {
     #[command(subcommand)]
     pub command: SnapshotCommands,
@@ -774,6 +885,11 @@ pub struct InitArgs {
     pub command: InitCommands,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum FunctionTemplate {
+    Webhook,
+}
+
 #[derive(Subcommand)]
 pub enum InitCommands {
     /// Initialize a new HTTP function scaffold under the current directory
@@ -806,6 +922,11 @@ pub enum InitCommands {
         /// contracts at build time.
         #[arg(long, default_value = "rust")]
         language: String,
+
+        /// Start from a ready example. `webhook` checks the signature of the sender, records each event once
+        /// and answers 200
+        #[arg(long, value_enum)]
+        template: Option<FunctionTemplate>,
     },
     /// Scaffold a frontend app (React + Vite) wired to the project's entities and functions
     App {
@@ -896,6 +1017,9 @@ pub enum DeployCommands {
         /// Allow dropping the column (and its data) of a field that doctype.yaml no longer lists
         #[arg(long, default_value_t = false)]
         confirm_drop_columns: bool,
+        /// Allow adding a unique key to a table with more than 1,000,000 rows (writes wait while it is built)
+        #[arg(long, default_value_t = false)]
+        confirm_large_table: bool,
     },
     /// Build a frontend app (picus.app.toml) and deploy it to its domain
     App {
@@ -1087,28 +1211,122 @@ pub struct ScheduleArgs {
 
 #[derive(Subcommand)]
 pub enum ScheduleCommands {
-    /// List all schedules
-    List,
-    /// Create a new schedule
+    /// List the schedules with their next and last run
+    List {
+        /// Print the answer of the API
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a schedule and print its next run
     Create {
-        /// Name of the schedule
         #[arg(long)]
         name: String,
-        /// Cron expression (e.g. "0 * * * * *")
+        /// Minute hour day month weekday, such as "0 7 * * *"
         #[arg(long)]
         cron: String,
-        /// Function ID to execute
+        /// Function key; the function needs the route POST /functions/<key>/execute with auth mode internal or user_or_internal
         #[arg(long)]
-        function_id: String,
-        /// JSON parameters
+        function: String,
+        /// IANA time zone of the cron expression
+        #[arg(long, default_value = "Asia/Ho_Chi_Minh")]
+        time_zone: String,
+        /// JSON object that the function gets as the request body
         #[arg(long, default_value = "{}")]
         params: String,
     },
-    /// Delete a schedule
+    /// Stop a schedule until `resume`
+    Pause {
+        /// Id or name of the schedule
+        schedule: String,
+    },
+    /// Continue a paused schedule
+    Resume {
+        /// Id or name of the schedule
+        schedule: String,
+    },
+    /// Run the function of a schedule now; the next run does not change
+    Run {
+        /// Id or name of the schedule
+        schedule: String,
+    },
+    /// Delete a schedule; jobs already created still run
     Delete {
-        /// Schedule ID to delete
+        /// Id or name of the schedule
+        schedule: String,
+    },
+}
+
+#[derive(Parser)]
+pub struct JobArgs {
+    #[command(subcommand)]
+    pub command: JobCommands,
+}
+
+#[derive(Subcommand)]
+pub enum JobCommands {
+    /// List jobs, newest first
+    List {
+        /// waiting, running, retrying, done, failed or canceled
         #[arg(long)]
+        status: Option<String>,
+        /// Function key
+        #[arg(long)]
+        function: Option<String>,
+        /// At most 200
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Print the answer of the API
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a failed or canceled job again
+    Retry {
+        /// Id of the job
+        id: String,
+    },
+    /// Cancel a job that is waiting for its next run
+    Cancel {
+        /// Id of the job
         id: String,
     },
 }
 
+#[derive(Parser)]
+pub struct AuditArgs {
+    #[command(subcommand)]
+    pub command: AuditCommands,
+}
+
+#[derive(Subcommand)]
+pub enum AuditCommands {
+    /// List events, newest first; for owners and admins of the project
+    List {
+        /// How far back (30m, 24h, 7d) or a time in ISO 8601
+        #[arg(long, default_value = "24h")]
+        since: String,
+        /// Up to this time, ISO 8601
+        #[arg(long)]
+        until: Option<String>,
+        /// access, config, code, data or sign_in
+        #[arg(long)]
+        category: Option<String>,
+        /// One event, e.g. role.assign
+        #[arg(long)]
+        event: Option<String>,
+        /// success, denied or failed
+        #[arg(long)]
+        result: Option<String>,
+        /// User id
+        #[arg(long)]
+        person: Option<String>,
+        /// Part of the name of the object
+        #[arg(long)]
+        search: Option<String>,
+        /// At most this many events
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=5000))]
+        limit: u32,
+        /// Print the answer of the API
+        #[arg(long)]
+        json: bool,
+    },
+}
