@@ -137,6 +137,9 @@ pub fn secrets(client: &PicusClient, project_ref: &str, command: SecretCommands)
             Ok(())
         }
         SecretCommands::Delete { name, yes } => {
+            if !is_secret_name(&name) {
+                bail!("'{name}' is not a secret name. {SECRET_NAME_RULE}");
+            }
             if !yes {
                 eprintln!("Not deleted. The value cannot be read back. Re-run with --yes to delete {name}.");
                 std::process::exit(2);

@@ -185,6 +185,50 @@ fn entity_definition(doctype: &Value, options: &SchemaDeployOptions) -> Value {
     definition
 }
 
+/// The server replaces the whole `unique` list, so a doctype that only marks fields with `is_unique` would drop the
+/// keys added in Console. Those are sent along; only a `unique` in doctype.yaml removes keys.
+fn keep_undeclared_keys(api: &Api, code: &str, doctype: &Value, definition: &mut Value) -> Result<()> {
+    if doctype.get("unique").is_some() || definition.get("unique").is_none() {
+        return Ok(());
+    }
+    let mut trial = definition.clone();
+    trial["dry_run"] = json!(true);
+    let plan = api.post("/entities", &trial, &format!("check entity '{code}'")).map_err(explain_define_error)?;
+    let kept = undeclared_keys(doctype, &plan);
+    if kept.is_empty() {
+        return Ok(());
+    }
+    println!(
+        "  ⚠️  {code}: kept unique key {}, which doctype.yaml does not declare; to remove it, add `unique: []` to doctypes/{code}/doctype.yaml",
+        key_names(&kept)
+    );
+    if let Some(unique) = definition["unique"].as_array_mut() {
+        unique.extend(kept);
+    }
+    Ok(())
+}
+
+/// Unique keys the plan drops although all their fields stay.
+fn undeclared_keys(doctype: &Value, plan: &Value) -> Vec<Value> {
+    let fields: HashSet<&str> = doctype["fields"].as_array().into_iter().flatten().filter_map(|f| f["field_code"].as_str()).collect();
+    plan["index_changes"]["dropped"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|index| index["kind"] == "unique")
+        .map(|index| index["fields"].clone())
+        .filter(|group| group.as_array().into_iter().flatten().all(|f| f.as_str().is_some_and(|f| fields.contains(f))))
+        .collect()
+}
+
+fn key_names(groups: &[Value]) -> String {
+    let names: Vec<String> = groups
+        .iter()
+        .map(|group| format!("({})", group.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")))
+        .collect();
+    names.join(", ")
+}
+
 fn define_entity(api: &Api, code: &str, definition: &Value) -> Result<Value> {
     let result = api.post("/entities", definition, &format!("define entity '{code}'")).map_err(explain_define_error)?;
     for verb in ["added", "dropped"] {
@@ -212,15 +256,11 @@ fn index_warning(code: &str, definition: &Value, result: &Value) -> Option<Strin
     if definition.get("unique").is_some() {
         return None;
     }
-    let kept: Vec<String> = result["unique"]
-        .as_array()?
-        .iter()
-        .map(|group| format!("({})", group.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")))
-        .collect();
+    let kept = result["unique"].as_array()?;
     (!kept.is_empty()).then(|| {
         format!(
             "{code}: doctype.yaml declares no unique key but the server still enforces {}; to remove them, add `unique: []` to doctypes/{code}/doctype.yaml",
-            kept.join(", ")
+            key_names(kept)
         )
     })
 }
@@ -423,7 +463,8 @@ pub fn run(
                 }
                 continue;
             }
-            let definition = entity_definition(&doctypes[&code], &options);
+            let mut definition = entity_definition(&doctypes[&code], &options);
+            keep_undeclared_keys(&api, &code, &doctypes[&code], &mut definition)?;
             let result = define_entity(&api, &code, &definition)?;
             if let Some(warning) = index_warning(&code, &definition, &result) {
                 println!("  ⚠️  {warning}");

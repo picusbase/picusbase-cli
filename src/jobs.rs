@@ -98,6 +98,14 @@ pub fn schedules(client: &PicusClient, project_ref: &str, command: ScheduleComma
     Ok(())
 }
 
+/// The id goes into the address as it is.
+fn check_id(id: &str) -> Result<()> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        bail!("\"{id}\" is not a job id; `jobs list` shows them");
+    }
+    Ok(())
+}
+
 pub fn jobs(client: &PicusClient, project_ref: &str, command: JobCommands) -> Result<()> {
     let base = format!("/platform/projects/{project_ref}/jobs");
     match command {
@@ -128,10 +136,12 @@ pub fn jobs(client: &PicusClient, project_ref: &str, command: JobCommands) -> Re
             println!("{}", Table::new(rows));
         }
         JobCommands::Retry { id } => {
+            check_id(&id)?;
             let job = call(client, "POST", &format!("{base}/{id}/retry"), None)?;
             println!("Job {id}: {}", text(&job, "status"));
         }
         JobCommands::Cancel { id } => {
+            check_id(&id)?;
             let job = call(client, "POST", &format!("{base}/{id}/cancel"), None)?;
             println!("Job {id}: {}", text(&job, "status"));
         }
