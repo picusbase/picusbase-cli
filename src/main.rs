@@ -6,6 +6,7 @@ mod client;
 mod commands;
 mod config;
 mod connections;
+mod jobs;
 mod keys;
 mod language;
 mod gen_types;
@@ -21,7 +22,7 @@ use commands::{
     ApiCommands, AppCommands, AppFunctionsCommands, BundleCommands, Cli,
     ClusterCommands, Commands, ConfigCommands, DataCommands, DeployCommands, DevCommands, DomainCommands, FunctionCommands,
     GenCommands,
-    InitCommands, PlatformCommands, RouteCommands, ScheduleCommands,
+    InitCommands, PlatformCommands, RouteCommands,
 };
 use config::{CliDefaults, CliProfile, PicusConfig};
 use language::{adapter_for, detect_language, Language};
@@ -1574,6 +1575,14 @@ fn main() -> Result<()> {
             let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
             keys::run(&client, project_ref, args.command)
         }
+        Commands::Schedule(args) => {
+            let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
+            jobs::schedules(&client, project_ref, args.command)
+        }
+        Commands::Jobs(args) => {
+            let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
+            jobs::jobs(&client, project_ref, args.command)
+        }
         Commands::Data(args) => match args.command {
             DataCommands::Restore { dir } => {
                 let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
@@ -1871,32 +1880,6 @@ fn main() -> Result<()> {
                 RouteCommands::Delete { id } => {
                     client.delete_route_binding(&id)?;
                     println!("Route binding '{}' deleted.", id);
-                }
-            }
-            Ok(())
-        }
-        Commands::Schedule(args) => {
-            match args.command {
-                ScheduleCommands::List => {
-                    let schedules = client.list_schedules()?;
-                    println!("{}", Table::new(schedules).to_string());
-                }
-                ScheduleCommands::Create {
-                    name,
-                    cron,
-                    function_id,
-                    params,
-                } => {
-                    let params_json: serde_json::Value = serde_json::from_str(&params)?;
-                    let id = client.create_schedule(name, cron, function_id, params_json)?;
-                    println!("Schedule created successfully. ID: {}", id);
-                }
-                ScheduleCommands::Delete { id } => {
-                    if client.delete_schedule(&id)? {
-                        println!("Schedule '{}' deleted successfully.", id);
-                    } else {
-                        println!("Failed to delete schedule '{}'.", id);
-                    }
                 }
             }
             Ok(())

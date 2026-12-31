@@ -128,25 +128,25 @@ picusbase route bind --function <function-id> --path /orders/{id} --method GET -
 picusbase route delete --id <binding-id>
 ```
 
-### 6. Jobs
+### 6. Việc nền
 
 ```bash
-picusbase job create --function-id <function-id> --params '{"key":"value"}'
-picusbase job list
-picusbase job delete --id <job-id>
+picusbase --project-ref <ref> jobs list --status failed
+picusbase --project-ref <ref> jobs retry <job-id>
+picusbase --project-ref <ref> jobs cancel <job-id>
 ```
 
-### 7. Schedules (chưa hỗ trợ khi dùng PAT)
+### 7. Lịch chạy
 
 ```bash
-picusbase schedule create \
-  --name "Daily sync" \
-  --cron "0 0 * * *" \
-  --function-id <function-id>
-
-picusbase schedule list
-picusbase schedule delete --id <schedule-id>
+picusbase --project-ref <ref> schedule create --name "Morning report" --cron "0 7 * * *" --function daily_report
+picusbase --project-ref <ref> schedule list
+picusbase --project-ref <ref> schedule run "Morning report"
+picusbase --project-ref <ref> schedule pause "Morning report"
+picusbase --project-ref <ref> schedule delete "Morning report"
 ```
+
+Function cần route `POST /functions/<mã>/execute` với `auth_mode` là `internal` hoặc `user_or_internal`. Giờ của `--cron` tính theo `--time-zone`, mặc định `Asia/Ho_Chi_Minh`.
 
 ## Biến môi trường
 

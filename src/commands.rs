@@ -43,9 +43,12 @@ pub enum Commands {
     /// Manage HTTP route bindings of Compute Functions
     #[command(alias = "routes")]
     Route(RouteArgs),
-    /// Manage Schedules
+    /// Call functions at fixed times
     #[command(alias = "schedules")]
     Schedule(ScheduleArgs),
+    /// Background jobs: function calls that run later and are repeated when they fail
+    #[command(alias = "job")]
+    Jobs(JobArgs),
 
     /// Deploy resources
     Deploy(DeployArgs),
@@ -1203,27 +1206,82 @@ pub struct ScheduleArgs {
 
 #[derive(Subcommand)]
 pub enum ScheduleCommands {
-    /// List all schedules
-    List,
-    /// Create a new schedule
+    /// List the schedules with their next and last run
+    List {
+        /// Print the answer of the API
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a schedule and print its next run
     Create {
-        /// Name of the schedule
         #[arg(long)]
         name: String,
-        /// Cron expression (e.g. "0 * * * * *")
+        /// Minute hour day month weekday, such as "0 7 * * *"
         #[arg(long)]
         cron: String,
-        /// Function ID to execute
+        /// Function key; the function needs the route POST /functions/<key>/execute with auth mode internal or user_or_internal
         #[arg(long)]
-        function_id: String,
-        /// JSON parameters
+        function: String,
+        /// IANA time zone of the cron expression
+        #[arg(long, default_value = "Asia/Ho_Chi_Minh")]
+        time_zone: String,
+        /// JSON object that the function gets as the request body
         #[arg(long, default_value = "{}")]
         params: String,
     },
-    /// Delete a schedule
+    /// Stop a schedule until `resume`
+    Pause {
+        /// Id or name of the schedule
+        schedule: String,
+    },
+    /// Continue a paused schedule
+    Resume {
+        /// Id or name of the schedule
+        schedule: String,
+    },
+    /// Run the function of a schedule now; the next run does not change
+    Run {
+        /// Id or name of the schedule
+        schedule: String,
+    },
+    /// Delete a schedule; jobs already created still run
     Delete {
-        /// Schedule ID to delete
+        /// Id or name of the schedule
+        schedule: String,
+    },
+}
+
+#[derive(Parser)]
+pub struct JobArgs {
+    #[command(subcommand)]
+    pub command: JobCommands,
+}
+
+#[derive(Subcommand)]
+pub enum JobCommands {
+    /// List jobs, newest first
+    List {
+        /// waiting, running, retrying, done, failed or canceled
         #[arg(long)]
+        status: Option<String>,
+        /// Function key
+        #[arg(long)]
+        function: Option<String>,
+        /// At most 200
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Print the answer of the API
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a failed or canceled job again
+    Retry {
+        /// Id of the job
+        id: String,
+    },
+    /// Cancel a job that is waiting for its next run
+    Cancel {
+        /// Id of the job
         id: String,
     },
 }
