@@ -148,6 +148,13 @@ picusbase --project-ref <ref> schedule delete "Morning report"
 
 Function cần route `POST /functions/<mã>/execute` với `auth_mode` là `internal` hoặc `user_or_internal`. Giờ của `--cron` tính theo `--time-zone`, mặc định `Asia/Ho_Chi_Minh`.
 
+### 8. Nhật ký thao tác
+
+```bash
+picusbase --project-ref <ref> audit list --since 24h
+picusbase --project-ref <ref> audit list --since 7d --result denied
+```
+
 ## Biến môi trường
 
 | Biến | Mô tả |

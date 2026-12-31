@@ -49,6 +49,8 @@ pub enum Commands {
     /// Background jobs: function calls that run later and are repeated when they fail
     #[command(alias = "job")]
     Jobs(JobArgs),
+    /// Who did what in the project
+    Audit(AuditArgs),
 
     /// Deploy resources
     Deploy(DeployArgs),
@@ -1286,3 +1288,42 @@ pub enum JobCommands {
     },
 }
 
+#[derive(Parser)]
+pub struct AuditArgs {
+    #[command(subcommand)]
+    pub command: AuditCommands,
+}
+
+#[derive(Subcommand)]
+pub enum AuditCommands {
+    /// List events, newest first; for owners and admins of the project
+    List {
+        /// How far back (30m, 24h, 7d) or a time in ISO 8601
+        #[arg(long, default_value = "24h")]
+        since: String,
+        /// Up to this time, ISO 8601
+        #[arg(long)]
+        until: Option<String>,
+        /// access, config, code, data or sign_in
+        #[arg(long)]
+        category: Option<String>,
+        /// One event, e.g. role.assign
+        #[arg(long)]
+        event: Option<String>,
+        /// success, denied or failed
+        #[arg(long)]
+        result: Option<String>,
+        /// User id
+        #[arg(long)]
+        person: Option<String>,
+        /// Part of the name of the object
+        #[arg(long)]
+        search: Option<String>,
+        /// At most this many events
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=5000))]
+        limit: u32,
+        /// Print the answer of the API
+        #[arg(long)]
+        json: bool,
+    },
+}

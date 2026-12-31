@@ -1,6 +1,7 @@
 mod api;
 mod app_commands;
 mod app_config;
+mod audit;
 mod bundler;
 mod client;
 mod commands;
@@ -1582,6 +1583,10 @@ fn main() -> Result<()> {
         Commands::Jobs(args) => {
             let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
             jobs::jobs(&client, project_ref, args.command)
+        }
+        Commands::Audit(args) => {
+            let project_ref = resolved_project_ref.as_deref().context("project_ref is required: --project-ref or PICUSBASE_PROJECT_REF")?;
+            audit::run(&client, project_ref, args.command)
         }
         Commands::Data(args) => match args.command {
             DataCommands::Restore { dir } => {
