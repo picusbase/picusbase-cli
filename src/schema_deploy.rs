@@ -188,13 +188,15 @@ fn entity_definition(doctype: &Value, options: &SchemaDeployOptions) -> Value {
 /// The server replaces the whole `unique` list, so a doctype that only marks fields with `is_unique` would drop the
 /// keys added in Console. Those are sent along; only a `unique` in doctype.yaml removes keys.
 fn keep_undeclared_keys(api: &Api, code: &str, doctype: &Value, definition: &mut Value) -> Result<()> {
-    if doctype.get("unique").is_some() || definition.get("unique").is_none() {
+    if doctype["unique"].is_array() || !definition["unique"].is_array() {
         return Ok(());
     }
     let mut trial = definition.clone();
     trial["dry_run"] = json!(true);
     let plan = api.post("/entities", &trial, &format!("check entity '{code}'")).map_err(explain_define_error)?;
-    let kept = undeclared_keys(doctype, &plan);
+    // A key that is only rebuilt, because its field changed type, is in both lists.
+    let declared = definition["unique"].as_array().cloned().unwrap_or_default();
+    let kept: Vec<Value> = undeclared_keys(doctype, &plan).into_iter().filter(|group| !declared.contains(group)).collect();
     if kept.is_empty() {
         return Ok(());
     }
