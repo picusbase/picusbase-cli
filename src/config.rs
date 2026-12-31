@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 const DEFAULT_API_URL: &str = "http://localhost:4080/api";
 const SUPPORTED_FUNCTION_CAPABILITIES: &[&str] =
-    &["db.query", "db.query.read", "db.query.write", "http.fetch", "secret.sign"];
+    &["db.query", "db.query.read", "db.query.write", "http.fetch", "secret.sign", "jobs.enqueue"];
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
