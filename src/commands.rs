@@ -1017,6 +1017,9 @@ pub enum DeployCommands {
         /// Allow dropping the column (and its data) of a field that doctype.yaml no longer lists
         #[arg(long, default_value_t = false)]
         confirm_drop_columns: bool,
+        /// Allow adding a unique key to a table with more than 1,000,000 rows (writes wait while it is built)
+        #[arg(long, default_value_t = false)]
+        confirm_large_table: bool,
     },
     /// Build a frontend app (picus.app.toml) and deploy it to its domain
     App {

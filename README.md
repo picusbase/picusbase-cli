@@ -104,6 +104,7 @@ Role, entity, function, automation và AI agent của bundle. Chạy lại đư�
 | `--keep-going` | Một function lỗi thì vẫn deploy các function còn lại, báo mọi lỗi ở cuối |
 | `--skip-functions` | Bỏ qua `functions/` |
 | `--no-publish` | Chỉ tạo bản nháp entity |
+| `--confirm-large-table` | Cho thêm khoá không trùng (`unique`) vào bảng trên 1.000.000 dòng; bảng bị chặn ghi trong lúc dựng |
 
 Function Rust được kiểm tra trước khi ghi gì (`native_worker.rs`, path dependency trong `Cargo.toml`, Docker). Bundle có function không build được thì dừng khi chưa deploy gì.
 
