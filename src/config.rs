@@ -6,8 +6,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const DEFAULT_API_URL: &str = "http://localhost:4080/api";
-const SUPPORTED_FUNCTION_CAPABILITIES: &[&str] =
-    &["db.query", "db.query.read", "db.query.write", "http.fetch", "secret.sign", "jobs.enqueue"];
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -156,6 +154,7 @@ pub struct CapabilityManifest {
 }
 
 impl CapabilityManifest {
+    /// Which capabilities exist is decided by the platform, which refuses an unknown one when the function is published.
     pub fn normalized_allowed(&self) -> Result<Vec<String>> {
         let mut normalized = BTreeSet::new();
 
@@ -163,17 +162,6 @@ impl CapabilityManifest {
             let trimmed = capability.trim();
             if trimmed.is_empty() {
                 anyhow::bail!("[capabilities].allowed must not contain empty entries");
-            }
-
-            if !SUPPORTED_FUNCTION_CAPABILITIES
-                .iter()
-                .any(|supported| supported == &trimmed)
-            {
-                anyhow::bail!(
-                    "Unsupported capability '{}'. Supported values: {}",
-                    trimmed,
-                    SUPPORTED_FUNCTION_CAPABILITIES.join(", ")
-                );
             }
 
             normalized.insert(trimmed.to_string());
