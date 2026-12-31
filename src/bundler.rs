@@ -18,6 +18,7 @@
 //!   `payload/handler.py` (stdlib only — the CPython gVisor shim installs no
 //!   third-party packages), optional `assets/`.
 
+use crate::config::BundleSettings;
 use anyhow::{anyhow, bail, Context, Result};
 use flate2::write::GzEncoder;
 use flate2::Compression;
@@ -97,6 +98,10 @@ struct BundleManifest {
     language: &'static str,
     entrypoint: String,
     allowed_capabilities: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    allowed_secrets: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    raw_body: bool,
     files: Vec<String>,
 }
 
@@ -104,20 +109,20 @@ struct BundleManifest {
 /// tar.gz archive to `out_path`.
 #[allow(dead_code)]
 pub fn package_bundle(kind: BundleKind, src_dir: &Path, out_path: &Path) -> Result<BundleArtifact> {
-    package_bundle_with_capabilities(kind, src_dir, out_path, &[])
+    package_bundle_with_capabilities(kind, src_dir, out_path, &BundleSettings::default())
 }
 
 pub fn package_bundle_with_capabilities(
     kind: BundleKind,
     src_dir: &Path,
     out_path: &Path,
-    allowed_capabilities: &[String],
+    settings: &BundleSettings,
 ) -> Result<BundleArtifact> {
     package_bundle_with_capabilities_for_runtime_class(
         kind,
         src_dir,
         out_path,
-        allowed_capabilities,
+        settings,
         kind.runtime_class(),
     )
 }
@@ -126,7 +131,7 @@ pub fn package_bundle_with_capabilities_for_runtime_class(
     kind: BundleKind,
     src_dir: &Path,
     out_path: &Path,
-    allowed_capabilities: &[String],
+    settings: &BundleSettings,
     runtime_class: &str,
 ) -> Result<BundleArtifact> {
     validate_runtime_class_for_bundle(kind, runtime_class)?;
@@ -154,7 +159,7 @@ pub fn package_bundle_with_capabilities_for_runtime_class(
         }
     }
 
-    let manifest_bytes = build_bundle_manifest(kind, runtime_class, &validated, allowed_capabilities)?;
+    let manifest_bytes = build_bundle_manifest(kind, runtime_class, &validated, settings)?;
     let archive_size = write_targz(normalized_src, out_path, &manifest_bytes)?;
     Ok(BundleArtifact {
         archive_path: out_path.to_path_buf(),
@@ -279,7 +284,7 @@ fn build_bundle_manifest(
     kind: BundleKind,
     runtime_class: &str,
     validated_files: &[String],
-    allowed_capabilities: &[String],
+    settings: &BundleSettings,
 ) -> Result<Vec<u8>> {
     let manifest = BundleManifest {
         schema_version: "v1",
@@ -290,7 +295,9 @@ fn build_bundle_manifest(
         runtime_class: runtime_class.to_string(),
         language: kind.language(),
         entrypoint: format!("payload/{}", kind.payload_filename()),
-        allowed_capabilities: allowed_capabilities.to_vec(),
+        allowed_capabilities: settings.allowed_capabilities.clone(),
+        allowed_secrets: settings.allowed_secrets.clone(),
+        raw_body: settings.raw_body,
         files: validated_files.to_vec(),
     };
 
@@ -404,7 +411,7 @@ pub fn validate_py_source_bundle(src_dir: &Path) -> Result<Vec<String>> {
 pub fn package_native_binary_bundle(
     binary_path: &Path,
     out_path: &Path,
-    allowed_capabilities: &[String],
+    settings: &BundleSettings,
 ) -> Result<BundleArtifact> {
     let staged = tempfile::Builder::new()
         .prefix("picus-cli-native-bundle-")
@@ -432,15 +439,21 @@ pub fn package_native_binary_bundle(
         }
     }
 
-    let manifest = serde_json::json!({
+    let mut manifest = serde_json::json!({
         "schema_version": "v1",
         "bundle_kind": "native-bin-v1",
         "runtime_class": "native-v1",
         "language": "rust",
         "entrypoint": "payload/worker",
-        "allowed_capabilities": allowed_capabilities,
+        "allowed_capabilities": settings.allowed_capabilities,
         "files": ["payload/worker"],
     });
+    if settings.raw_body {
+        manifest["raw_body"] = true.into();
+    }
+    if !settings.allowed_secrets.is_empty() {
+        manifest["allowed_secrets"] = settings.allowed_secrets.clone().into();
+    }
     let manifest_bytes =
         serde_json::to_vec(&manifest).context("Failed to serialize native bundle manifest.json")?;
     let archive_size = write_targz(staged.path(), out_path, &manifest_bytes)?;
